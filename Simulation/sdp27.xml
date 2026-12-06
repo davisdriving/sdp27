@@ -1,0 +1,156 @@
+<mujoco model="sdp27_team27_wheeled_biped">
+  <!-- Generado por model_builder.py a partir de los STL del equipo y config.py. No editar a mano. -->
+  <compiler angle="radian" meshdir="meshes" autolimits="true"/>
+  <option timestep="0.001" integrator="implicitfast" cone="elliptic" impratio="10"
+          density="1.204" viscosity="1.8e-05" wind="0.0 0.0 0"/>
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <headlight ambient="0.45 0.45 0.45" diffuse="0.6 0.6 0.6" specular="0.1 0.1 0.1"/>
+    <quality shadowsize="4096"/>
+  </visual>
+  <default>
+    <default class="visual_print"><geom contype="0" conaffinity="0" group="1" rgba="0.95 0.42 0.12 1" mass="0"/></default>
+    <default class="visual_al"><geom contype="0" conaffinity="0" group="1" rgba="0.75 0.76 0.78 1" mass="0"/></default>
+    <default class="visual_dark"><geom contype="0" conaffinity="0" group="1" rgba="0.15 0.15 0.17 1" mass="0"/></default>
+    <default class="visual_box"><geom contype="0" conaffinity="0" group="1" mass="0"/></default>
+    <default class="collision"><geom contype="2" conaffinity="1" group="3" rgba="1 0 0 0.3" mass="0" friction="0.6 0.005 0.0001"/></default>
+  </default>
+  <asset>
+    <mesh name="base_plate" file="Base_plate.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="panel_L" file="left_side_panel.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="panel_R" file="right_side_panel.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="front_plate" file="front_plate.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="back_plate" file="back_plate.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="femur_motor" file="Femur_motor_1.0.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="femur_free" file="Femur_free_1.0.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="tibia" file="Tibula_1.0.STL" scale="0.001 0.001 0.001"/>
+    <mesh name="hip_case" file="Hip_Motor_Case.STL" scale="0.001 0.001 0.001"/>
+    <texture name="cuadros" type="2d" builtin="checker" rgb1="0.93 0.93 0.93" rgb2="0.12 0.12 0.14" width="300" height="300"/>
+    <material name="piso" texture="cuadros" texrepeat="1 1" texuniform="true" reflectance="0.05"/>
+    <texture name="cielo" type="skybox" builtin="gradient" rgb1="1 1 1" rgb2="0.85 0.88 0.92" width="256" height="256"/>
+  </asset>
+  <worldbody>
+    <light pos="0 -1 4" dir="0 0.25 -1" diffuse="0.6 0.6 0.6" castshadow="true"/>
+    <geom name="piso" type="plane" size="0 0 0.05" material="piso" contype="1" conaffinity="1" friction="0.75 0.001 0.00001"/>
+    
+    <!-- Pista de pruebas a 3 m a la izquierda del inicio: escalon de 2 cm y rampa de 10 grados -->
+    <geom name="escalon" type="box" pos="0.95 3.33 0.01" size="0.15 0.22 0.01" rgba="0.55 0.55 0.6 1" contype="1" conaffinity="1" friction="0.8 0.001 0.00001"/>
+    <!-- Rampa de 10 grados, meseta y bajada -->
+    <geom name="rampa_subida" type="box" pos="2.3939 3.0 0.0448" quat="0.996195 0.000000 -0.087156 0.000000" size="0.4000 0.6 0.025" rgba="0.55 0.55 0.6 1" contype="1" conaffinity="1" friction="0.8 0.001 0.00001"/>
+    <geom name="meseta" type="box" pos="3.0878 3.0 0.0695" size="0.31 0.6 0.0695" rgba="0.6 0.6 0.65 1" contype="1" conaffinity="1" friction="0.8 0.001 0.00001"/>
+    <geom name="rampa_bajada" type="box" pos="3.7818 3.0 0.0448" quat="0.996195 0.000000 0.087156 0.000000" size="0.4000 0.6 0.025" rgba="0.55 0.55 0.6 1" contype="1" conaffinity="1" friction="0.8 0.001 0.00001"/>
+    <!-- Zona de superficies a 3 m a la derecha: alfombra, piso mojado, cable, umbral -->
+    <geom name="zona_alfombra" type="box" pos="1.250000 -3.000000 0.002000" size="0.750000 0.600000 0.002000" rgba="0.45 0.20 0.22 1" contype="1" conaffinity="1" friction="0.9 0.001 0.00001"/>
+    <geom name="zona_mojado" type="box" pos="3.250000 -3.000000 0.000500" size="0.750000 0.600000 0.000500" rgba="0.55 0.75 0.95 0.6" contype="1" conaffinity="1" friction="0.25 0.001 0.00001"/>
+    <geom name="cable" type="cylinder" pos="4.600000 -3.000000 0.004000" size="0.004000 0.600000" quat="0.707107 0.707107 0.000000 0.000000" rgba="0.12 0.12 0.12 1" contype="1" conaffinity="1" friction="1.0 0.001 0.00001"/>
+    <geom name="umbral_puerta" type="box" pos="5.400000 -3.000000 0.006000" size="0.040000 0.600000 0.006000" rgba="0.12 0.12 0.12 1" contype="1" conaffinity="1" friction="0.75 0.001 0.00001"/>
+    <!-- Obstaculos que mueve el aleatorizador (escondidos bajo el piso) -->
+    <geom name="obst_0" type="box" pos="20 20 -0.5" size="0.02 0.35 0.03" rgba="0.15 0.15 0.15 1" contype="1" conaffinity="1" friction="0.8 0.001 0.00001"/>
+    <geom name="obst_1" type="box" pos="21 20 -0.5" size="0.02 0.35 0.03" rgba="0.15 0.15 0.15 1" contype="1" conaffinity="1" friction="0.8 0.001 0.00001"/>
+    <geom name="obst_2" type="box" pos="22 20 -0.5" size="0.02 0.35 0.03" rgba="0.15 0.15 0.15 1" contype="1" conaffinity="1" friction="0.8 0.001 0.00001"/>
+    <geom name="obst_3" type="box" pos="23 20 -0.5" size="0.02 0.35 0.03" rgba="0.15 0.15 0.15 1" contype="1" conaffinity="1" friction="0.8 0.001 0.00001"/>
+    <geom name="obst_4" type="box" pos="24 20 -0.5" size="0.02 0.35 0.03" rgba="0.15 0.15 0.15 1" contype="1" conaffinity="1" friction="0.8 0.001 0.00001"/>
+    <geom name="obst_5" type="box" pos="25 20 -0.5" size="0.02 0.35 0.03" rgba="0.15 0.15 0.15 1" contype="1" conaffinity="1" friction="0.8 0.001 0.00001"/>
+    
+    <body name="chassis" pos="0 0 0.2659">
+      <freejoint name="root"/>
+      <inertial pos="-0.018880 -0.000000 0.030513" mass="3.09170" fullinertia="2.9767e-02 1.5435e-02 3.9160e-02 -1.5794e-05 -7.5941e-04 2.7552e-06"/>
+      <geom type="mesh" mesh="base_plate" pos="0.122000 0.130000 0.000000" quat="0.000000 0.000000 0.707107 -0.707107" class="visual_al"/>
+      <geom type="mesh" mesh="panel_L" pos="0.117000 -0.130000 0.000000" quat="0.000000 0.000000 0.707107 0.707107" class="visual_print"/>
+      <geom type="mesh" mesh="panel_R" pos="0.117000 0.115000 0.000000" quat="0.000000 0.000000 0.707107 0.707107" class="visual_print"/>
+      <geom type="mesh" mesh="front_plate" pos="0.117000 0.115000 0.000000" quat="0.500000 0.500000 -0.500000 -0.500000" class="visual_al"/>
+      <geom type="mesh" mesh="back_plate" pos="-0.109000 0.115000 0.000000" quat="0.500000 0.500000 -0.500000 -0.500000" class="visual_al"/>
+      <geom type="mesh" mesh="hip_case" pos="-0.061100 0.098000 -0.002500" quat="0.500000 0.500000 0.500000 0.500000" class="visual_print"/>
+      <geom type="mesh" mesh="hip_case" pos="0.061100 -0.098000 -0.002500" quat="0.500000 0.500000 -0.500000 -0.500000" class="visual_print"/>
+      <geom type="cylinder" pos="0 0.1190 0.045" quat="0.7071068 0.7071068 0 0" size="0.039 0.020" class="visual_dark"/>
+      <geom type="cylinder" pos="0 -0.1190 0.045" quat="0.7071068 0.7071068 0 0" size="0.039 0.020" class="visual_dark"/>
+      <geom name="bateria" type="box" pos="-0.073000 0.000000 0.012500" size="0.036000 0.114500 0.012500" rgba="0.2 0.35 0.8 1" class="visual_box"/>
+      <geom name="electronica" type="box" pos="0.000000 0.000000 0.015000" size="0.050000 0.040000 0.015000" rgba="0.1 0.55 0.25 1" class="visual_box"/>
+      <geom name="chasis_col" type="box" pos="0 0 0.071" size="0.122 0.130 0.079" class="collision"/>
+      <site name="imu" pos="0.000000 0.000000 0.030000" size="0.008" rgba="1 0 0 1"/>
+      <camera name="lado" mode="trackcom" pos="0.25 -1.7 0.35" xyaxes="1 0 0 0 0.15 1"/>
+      <camera name="perspectiva" mode="trackcom" pos="1.2 -1.2 0.6" xyaxes="0.707 0.707 0 -0.25 0.25 0.93"/>
+      
+      <body name="femur_motor_L" pos="-0.0000 0.1420 0.0450" quat="0 0 0 1">
+        <joint name="hip_L" type="hinge" axis="0 1 0" range="-0.37 0.35" limited="true" damping="0.02" armature="0.002" frictionloss="0.61"/>
+        <inertial pos="0.096816 0.000000 -0.067816" mass="0.06967" fullinertia="1.4011e-04 4.1588e-04 2.7614e-04 2.1122e-20 1.8688e-04 -1.2900e-20"/>
+        <geom type="mesh" mesh="femur_motor" pos="0.214753 0.002831 -0.152055" quat="0.467404 0.530597 -0.530597 -0.467404" class="visual_print"/>
+        <geom type="capsule" fromto="0 0 0 0.1924 0 -0.1347" size="0.012" class="collision"/>
+        <body name="tibia_L" pos="0.1924 -0.0080 -0.1347">
+          <joint name="knee_L" type="hinge" axis="0 1 0" damping="0.01"/>
+          <inertial pos="-0.151454 0.021577 -0.107186" mass="0.23247" fullinertia="6.6837e-04 1.6715e-03 1.2093e-03 1.9844e-04 -7.6535e-04 1.4034e-04"/>
+          <geom type="mesh" mesh="tibia" pos="-0.147258 -0.002589 0.113941" quat="-0.096482 0.700494 0.700494 -0.096482" class="visual_print"/>
+          <geom type="cylinder" pos="-0.191015 0.033000 -0.135163" quat="0.7071068 0.7071068 0 0" size="0.0185 0.0300" class="visual_dark"/>
+          <geom type="capsule" fromto="0.0367 0 0.0260 -0.1910 0 -0.1352" size="0.012" class="collision"/>
+          <site name="loop_L" pos="0.03673 0 0.02599" size="0.004" rgba="0 0.6 1 1"/>
+          <body name="wheel_L" pos="-0.191015 -0.024000 -0.135163">
+            <joint name="wheel_L" type="hinge" axis="0 -1 0" damping="0.002" armature="0.0015" frictionloss="0.0911"/>
+            <inertial pos="0 0 0" mass="0.055" diaginertia="2.7615e-05 4.4000e-05 2.7615e-05"/>
+            <geom name="wheel_L" type="cylinder" size="0.04 0.0175" quat="0.7071068 0.7071068 0 0"
+                  friction="0.05 0.001 0.00001" condim="3" contype="2" conaffinity="1" rgba="0.1 0.1 0.1 1" group="3"/>
+            <geom type="cylinder" size="0.04 0.0175" quat="0.7071068 0.7071068 0 0" class="visual_dark"/>
+            <geom type="cylinder" size="0.0280 0.0183" quat="0.7071068 0.7071068 0 0" class="visual_print"/>
+            <geom type="box" size="0.0240 0.0187 0.004" class="visual_al"/>
+          </body>
+        </body>
+      </body>
+      <body name="femur_free_L" pos="-0.0900 0.1340 0.0750" quat="0 0 0 1">
+        <joint name="fhip_L" type="hinge" axis="0 1 0" damping="0.01"/>
+        <inertial pos="0.088032 0.000000 -0.050845" mass="0.06742" fullinertia="1.6590e-04 3.3226e-04 1.6672e-04 -1.4149e-20 1.3846e-04 2.3341e-20"/>
+        <geom type="mesh" mesh="femur_free" pos="0.183018 0.002831 -0.138731" quat="0.368737 0.603352 -0.603352 -0.368737" class="visual_print"/>
+      </body>
+      
+      <body name="femur_motor_R" pos="-0.0000 -0.1420 0.0450" quat="0 0 0 1">
+        <joint name="hip_R" type="hinge" axis="0 1 0" range="-0.37 0.35" limited="true" damping="0.02" armature="0.002" frictionloss="0.61"/>
+        <inertial pos="0.096816 0.000000 -0.067816" mass="0.06967" fullinertia="1.4011e-04 4.1588e-04 2.7614e-04 2.1122e-20 1.8688e-04 -1.2900e-20"/>
+        <geom type="mesh" mesh="femur_motor" pos="0.214753 0.002831 -0.152055" quat="0.467404 0.530597 -0.530597 -0.467404" class="visual_print"/>
+        <geom type="capsule" fromto="0 0 0 0.1924 0 -0.1347" size="0.012" class="collision"/>
+        <body name="tibia_R" pos="0.1924 0.0080 -0.1347">
+          <joint name="knee_R" type="hinge" axis="0 1 0" damping="0.01"/>
+          <inertial pos="-0.151454 -0.021577 -0.107186" mass="0.23247" fullinertia="6.6837e-04 1.6715e-03 1.2093e-03 -1.9844e-04 -7.6535e-04 -1.4034e-04"/>
+          <geom type="mesh" mesh="tibia" pos="-0.147258 -0.002589 0.113941" quat="-0.096482 0.700494 0.700494 -0.096482" class="visual_print"/>
+          <geom type="cylinder" pos="-0.191015 -0.033000 -0.135163" quat="0.7071068 0.7071068 0 0" size="0.0185 0.0300" class="visual_dark"/>
+          <geom type="capsule" fromto="0.0367 0 0.0260 -0.1910 0 -0.1352" size="0.012" class="collision"/>
+          <site name="loop_R" pos="0.03673 0 0.02599" size="0.004" rgba="0 0.6 1 1"/>
+          <body name="wheel_R" pos="-0.191015 0.024000 -0.135163">
+            <joint name="wheel_R" type="hinge" axis="0 -1 0" damping="0.002" armature="0.0015" frictionloss="0.0911"/>
+            <inertial pos="0 0 0" mass="0.055" diaginertia="2.7615e-05 4.4000e-05 2.7615e-05"/>
+            <geom name="wheel_R" type="cylinder" size="0.04 0.0175" quat="0.7071068 0.7071068 0 0"
+                  friction="0.05 0.001 0.00001" condim="3" contype="2" conaffinity="1" rgba="0.1 0.1 0.1 1" group="3"/>
+            <geom type="cylinder" size="0.04 0.0175" quat="0.7071068 0.7071068 0 0" class="visual_dark"/>
+            <geom type="cylinder" size="0.0280 0.0183" quat="0.7071068 0.7071068 0 0" class="visual_print"/>
+            <geom type="box" size="0.0240 0.0187 0.004" class="visual_al"/>
+          </body>
+        </body>
+      </body>
+      <body name="femur_free_R" pos="-0.0900 -0.1340 0.0750" quat="0 0 0 1">
+        <joint name="fhip_R" type="hinge" axis="0 1 0" damping="0.01"/>
+        <inertial pos="0.088032 0.000000 -0.050845" mass="0.06742" fullinertia="1.6590e-04 3.3226e-04 1.6672e-04 -1.4149e-20 1.3846e-04 2.3341e-20"/>
+        <geom type="mesh" mesh="femur_free" pos="0.183018 0.002831 -0.138731" quat="0.368737 0.603352 -0.603352 -0.368737" class="visual_print"/>
+      </body>
+    </body>
+  </worldbody>
+  <equality>
+    <connect name="lazo_L" body1="tibia_L" body2="femur_free_L" anchor="0.03673 0 0.02599" solref="0.004 1"/>
+    <connect name="lazo_R" body1="tibia_R" body2="femur_free_R" anchor="0.03673 0 0.02599" solref="0.004 1"/>
+  </equality>
+  <actuator>
+    <motor name="hip_L" joint="hip_L" ctrlrange="-17 17"/>
+    <motor name="hip_R" joint="hip_R" ctrlrange="-17 17"/>
+    <motor name="wheel_L" joint="wheel_L" ctrlrange="-10 10"/>
+    <motor name="wheel_R" joint="wheel_R" ctrlrange="-10 10"/>
+    <!-- Comandos para los deslizadores del panel "Control" (no aplican fuerza) -->
+    <general name="cmd_velocidad" joint="wheel_L" gainprm="0" ctrlrange="-0.44 0.44"/>
+    <general name="cmd_giro" joint="wheel_L" gainprm="0" ctrlrange="-2 2"/>
+    <general name="cmd_altura" joint="wheel_L" gainprm="0" ctrlrange="0.12 0.37"/>
+  </actuator>
+  <sensor>
+    <framequat name="imu_quat" objtype="site" objname="imu"/>
+    <gyro name="imu_gyro" site="imu"/>
+    <accelerometer name="imu_acc" site="imu"/>
+    <jointpos name="hip_L_pos" joint="hip_L"/>
+    <jointpos name="hip_R_pos" joint="hip_R"/>
+    <jointvel name="wheel_L_vel" joint="wheel_L"/>
+    <jointvel name="wheel_R_vel" joint="wheel_R"/>
+  </sensor>
+</mujoco>
