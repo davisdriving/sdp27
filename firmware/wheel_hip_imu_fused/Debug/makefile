@@ -64,8 +64,8 @@ all: main-build
 main-build: wheel_hip_imu_fused.elf secondary-outputs
 
 # Tool invocations
-wheel_hip_imu_fused.elf wheel_hip_imu_fused.map: $(OBJS) $(USER_OBJS) C:\Users\Hung\Documents\Classes\4.1\SDP\sdp27-owen\sdp27-main\firmware\wheel_hip_imu_fused\STM32G431CBTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
-	arm-none-eabi-gcc -o "wheel_hip_imu_fused.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\Hung\Documents\Classes\4.1\SDP\sdp27-owen\sdp27-main\firmware\wheel_hip_imu_fused\STM32G431CBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="wheel_hip_imu_fused.map" -Wl,--gc-sections -static -z noexecstack --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
+wheel_hip_imu_fused.elf wheel_hip_imu_fused.map: $(OBJS) $(USER_OBJS) C:\Users\mk3ow\OneDrive\Documents\PlatformIO\Projects\sdp27\firmware\wheel_hip_imu_fused\STM32G431CBTX_FLASH.ld makefile objects.list $(OPTIONAL_TOOL_DEPS)
+	arm-none-eabi-gcc -o "wheel_hip_imu_fused.elf" @"objects.list" $(USER_OBJS) $(LIBS) -mcpu=cortex-m4 -T"C:\Users\mk3ow\OneDrive\Documents\PlatformIO\Projects\sdp27\firmware\wheel_hip_imu_fused\STM32G431CBTX_FLASH.ld" --specs=nosys.specs -Wl,-Map="wheel_hip_imu_fused.map" -Wl,--gc-sections -static -z noexecstack --specs=nano.specs -mfpu=fpv4-sp-d16 -mfloat-abi=hard -mthumb -Wl,--start-group -lc -lm -Wl,--end-group
 	@echo 'Finished building target: $@'
 	@echo ' '
 

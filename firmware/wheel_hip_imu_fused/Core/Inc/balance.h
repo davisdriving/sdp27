@@ -41,8 +41,8 @@
 
 /* BN0_SPI prints both. Whichever number changes when the robot leans
  * forward is the one to select. Pitch is rotation about the IMU Y axis. */
-#define BAL_TILT_AXIS   BAL_AXIS_PITCH
-#define BAL_TILT_SIGN   1.0f
+#define BAL_TILT_AXIS   BAL_AXIS_ROLL
+#define BAL_TILT_SIGN   -1.0f
 
 #define BAL_WHEELS_ON   1
 
