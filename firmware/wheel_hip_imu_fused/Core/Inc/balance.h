@@ -69,6 +69,16 @@
 #define SPEED_ALPHA     0.50f
 #define WHEEL_RAMP_S    0.15f
 
+/* Wheel speed PI tuning. WHEEL_TUNE 1 replaces the balance PID output with
+ * a stepped speed command: 0, +STEP, 0, -STEP, each held HOLD_S. Hold the
+ * robot upright with the wheels off the ground. Instead of the text line,
+ * USB prints "t_ms,v_cmd,v_meas,effort" every WHEEL_TUNE_LOG_MS
+ * (speeds in rad/s x100, effort in PWM per-mille). Set back to 0 to balance. */
+#define WHEEL_TUNE         1
+#define WHEEL_TUNE_STEP    3.0f   /* rad/s, about 29 rpm */
+#define WHEEL_TUNE_HOLD_S  1.0f
+#define WHEEL_TUNE_LOG_MS  20u    /* 50 lines per second */
+
 /* Hip trim stays at 0: the hips hold the 20 deg pose. The wheels correct
  * the body. HIP_SIGN / HIP_KP / HIP_KD are here if a tilt trim is added later. */
 #define HIP_SIGN        1.0f
@@ -109,6 +119,8 @@ typedef struct {
   float duty[2];         /* PWM per-mille in the pin frame, A then B */
   float hip_rad[2];      /* absolute RobStride radians, motor 1 then 2 */
   float v_cmd;           /* wheel speed command before WHEEL_FWD, rad/s */
+  float v_meas;          /* filtered wheel speed the PI saw, same frame */
+  float effort;          /* PI output before WHEEL_FWD, PWM per-mille */
 } BalanceCmd;
 
 void Balance_Reset(const float rest_rad[2]);

@@ -8,6 +8,7 @@ static float wheel_i;
 static float speed_f[2];
 static float ramp_s;
 static bool speed_init;
+static float tune_t;
 
 static float clampf(float x, float lo, float hi)
 {
@@ -43,6 +44,7 @@ void Balance_ReleaseWheels(void)
   wheel_i = 0.0f;
   ramp_s = 0.0f;
   speed_init = false;
+  tune_t = 0.0f;
 }
 
 /* Speed PI in the pin frame. Integrator stays put while the output is
@@ -103,12 +105,24 @@ void Balance_Step(const BalanceMeas *meas, float dt, BalanceCmd *cmd)
 
   /* One effort for both wheels. WHEEL_FWD only changes the motor sign,
    * so the duties stay equal in magnitude and opposite in sign. */
+#if WHEEL_TUNE
+  /* Step test: 0, +STEP, 0, -STEP. Tilt does not affect the wheels. */
+  {
+    int phase = (int)(tune_t / WHEEL_TUNE_HOLD_S) % 4;
+    tune_t += dt;
+    v_sat = (phase == 1) ? WHEEL_TUNE_STEP
+          : (phase == 3) ? -WHEEL_TUNE_STEP : 0.0f;
+  }
+#endif
+
   cmd->v_cmd = v_sat;
   {
     float fwd = 0.5f * (WHEEL_FWD_A * speed_f[0] + WHEEL_FWD_B * speed_f[1]);
     float u = wheel_pi(&wheel_i, v_sat, fwd, dt, allow_i) * ramp;
     cmd->duty[0] = WHEEL_FWD_A * u;
     cmd->duty[1] = WHEEL_FWD_B * u;
+    cmd->v_meas = fwd;
+    cmd->effort = u;
   }
 
   trim = HIP_SIGN * (HIP_KP * err + HIP_KD * rate);

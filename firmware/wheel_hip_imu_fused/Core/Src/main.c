@@ -423,6 +423,20 @@ static void print_run(const BalanceMeas *meas, int16_t duty_a, int16_t duty_b)
   cdc_send(m, n);
 }
 
+#if WHEEL_TUNE
+/* One CSV line for the wheel step test, plottable with SerialPlot. */
+static void print_tune(const BalanceCmd *cmd)
+{
+  static char m[48];
+  int n = snprintf(m, sizeof m, "%lu,%d,%d,%d\r\n",
+                   (unsigned long)HAL_GetTick(),
+                   iround(cmd->v_cmd * 100.0f),
+                   iround(cmd->v_meas * 100.0f),
+                   iround(cmd->effort));
+  cdc_send(m, n);
+}
+#endif
+
 static void run_once(void)
 {
   uint32_t now_cyc;
@@ -533,10 +547,17 @@ static void run_once(void)
   }
   command_hips(cmd.hip_rad);
 
+#if WHEEL_TUNE
+  if ((now - last_print_ms) >= WHEEL_TUNE_LOG_MS) {
+    last_print_ms = now;
+    print_tune(&cmd);
+  }
+#else
   if ((now - last_print_ms) >= 100u) {
     last_print_ms = now;
     print_run(&meas, duty_a, duty_b);
   }
+#endif
 }
 
 static void print_idle(void)
