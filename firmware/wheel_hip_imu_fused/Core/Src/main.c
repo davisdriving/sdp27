@@ -161,8 +161,8 @@ static void cdc_send(char *buf, int n)
   if (n <= 0 || hUsbDeviceFS.pClassData == NULL) {
     return;
   }
-  if (n > 180) {
-    n = 180;
+  if (n > 240) {
+    n = 240;
   }
   CDC_Transmit_FS((uint8_t *)buf, (uint16_t)n);
 }
@@ -519,9 +519,9 @@ static void learn_encoder_signs(int16_t duty_a, int16_t duty_b)
 static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
                       int16_t duty_a)
 {
-  static char m[180];
+  static char m[240];
   char a[16], sp[16], e[16], vc[16], vm[16], h0[16], h1[16];
-  char f0[24], f1[24];
+  char f0[24], f1[24], a0[16], a1[16];
   float hip0 = 0.0f;
   float hip1 = 0.0f;
   int n;
@@ -533,7 +533,7 @@ static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
     hip1 = (angle_rad[1] - target[1]) * BAL_RAD2DEG;
   }
   n = snprintf(m, sizeof m,
-               "%s t=%lu ang=%s sp=%s err=%s rate=%d vcmd=%s vmeas=%s duty=%d hiperr=%s/%s hf=%s/%s hm=%d/%d\r\n",
+               "%s t=%lu ang=%s sp=%s err=%s rate=%d vcmd=%s vmeas=%s duty=%d hiperr=%s/%s hf=%s/%s hm=%d/%d hip=%s/%s\r\n",
                !wheels_released ? "HIP" : (BAL_WHEELS_ON ? "RUN" : "DRY"),
                (unsigned long)HAL_GetTick(),
                f2(a, (tilt_sel - upright_zero) * BAL_RAD2DEG),
@@ -545,7 +545,11 @@ static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
                (int)duty_a,
                f2(h0, hip0), f2(h1, hip1),
                fault_str(f0, hip_faults[0]), fault_str(f1, hip_faults[1]),
-               (int)hip_mode[0], (int)hip_mode[1]);
+               (int)hip_mode[0], (int)hip_mode[1],
+               f2(a0, angle_rad[0] * BAL_RAD2DEG), f2(a1, angle_rad[1] * BAL_RAD2DEG));
+  if (n >= (int)sizeof m) {
+    n = (int)sizeof m - 1;
+  }
   cdc_send(m, n);
 }
 
@@ -553,12 +557,16 @@ static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
 /* One CSV line for the wheel step test, plottable with SerialPlot. */
 static void print_tune(const BalanceCmd *cmd)
 {
-  static char m[48];
-  int n = snprintf(m, sizeof m, "%lu,%d,%d,%d\r\n",
+  static char m[96];
+  char a[16], h0[16], h1[16];
+  int n = snprintf(m, sizeof m, "%lu,%d,%d,%d,%s,%s,%s\r\n",
                    (unsigned long)HAL_GetTick(),
                    iround(cmd->v_cmd * 100.0f),
                    iround(cmd->v_meas * 100.0f),
-                   iround(cmd->effort));
+                   iround(cmd->effort),
+                   f2(a, (tilt_sel - upright_zero) * BAL_RAD2DEG),
+                   f2(h0, angle_rad[0] * BAL_RAD2DEG),
+                   f2(h1, angle_rad[1] * BAL_RAD2DEG));
   cdc_send(m, n);
 }
 #endif

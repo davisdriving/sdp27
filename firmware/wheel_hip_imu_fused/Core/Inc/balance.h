@@ -64,10 +64,10 @@
 #define BAL_V_MAX       20.0f
 
 /* Wheel speed error (rad/s) to PWM per-mille. */
-#define WHEEL_KP        2200.0f
-#define WHEEL_KI        1500.0f
+#define WHEEL_KP        680.0f
+#define WHEEL_KI        1400.0f
 #define WHEEL_DUTY_MAX  950.0f
-#define SPEED_ALPHA     0.50f
+#define SPEED_ALPHA     0.25f
 #define WHEEL_RAMP_S    0.15f
 
 /* Wheel speed PI tuning. WHEEL_TUNE 1 replaces the balance PID output with
@@ -86,7 +86,7 @@
 #define HIP_KP          0.0f
 #define HIP_KD          0.0f
 #define HIP_TRIM_MAX    0.0f
-#define HIP_STANCE_DEG  20.0f
+#define HIP_STANCE_DEG  0.0f
 #define WHEEL_START_DELAY_MS 5000u
 
 /* RobStride operation-control gains sent with every hip target. */
