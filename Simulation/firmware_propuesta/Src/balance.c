@@ -8,7 +8,11 @@ static float wheel_i;
 static float speed_f[2];
 static float ramp_s;
 static bool speed_init;
-static float wheel_pos;      /* PROPUESTA: giro acumulado de las ruedas desde que se liberan (rad) */
+static float tune_t;
+static float wheel_pos;      /* PROPUESTA: giro acumulado de la rueda desde que se liberan (rad) */
+static float bal_kp = BAL_KP;
+static float bal_ki = BAL_KI;
+static float bal_kd = BAL_KD;
 
 static float clampf(float x, float lo, float hi)
 {
@@ -46,6 +50,26 @@ void Balance_ReleaseWheels(void)
   ramp_s = 0.0f;
   speed_init = false;
   wheel_pos = 0.0f;
+  tune_t = 0.0f;
+}
+
+/* Live gain change from the USB commands. The integrator is cleared when
+ * KI changes, because KI * pitch_i would otherwise jump to a new value. */
+void Balance_SetGains(float kp, float ki, float kd)
+{
+  if (ki != bal_ki) {
+    pitch_i = 0.0f;
+  }
+  bal_kp = kp;
+  bal_ki = ki;
+  bal_kd = kd;
+}
+
+void Balance_GetGains(float *kp, float *ki, float *kd)
+{
+  *kp = bal_kp;
+  *ki = bal_ki;
+  *kd = bal_kd;
 }
 
 /* Speed PI in the pin frame. Integrator stays put while the output is
@@ -96,32 +120,49 @@ void Balance_Step(const BalanceMeas *meas, float dt, BalanceCmd *cmd)
   err = meas->tilt_err_rad;
   rate = meas->tilt_rate;
 
-  /* PROPUESTA: velocidad y posicion del robot sobre el piso (m). */
+  /* PROPUESTA: velocidad y posicion del robot sobre el piso (m). Solo la rueda A,
+   * igual que el PI de rueda (el encoder B esta roto). */
   {
-    float fwd_now = 0.5f * (WHEEL_FWD_A * speed_f[0] + WHEEL_FWD_B * speed_f[1]);
+    float fwd_now = WHEEL_FWD_A * speed_f[0];
     float v_suelo, x_suelo;
     wheel_pos += fwd_now * dt;
     v_suelo = WHEEL_RADIUS_M * (fwd_now + rate);
     x_suelo = WHEEL_RADIUS_M * (wheel_pos + err);
     err += BAL_VEL_K * v_suelo + BAL_POS_K * x_suelo;
   }
-  v = BAL_KP * err + BAL_KI * pitch_i + BAL_KD * rate;
+  v = bal_kp * err + bal_ki * pitch_i + bal_kd * rate;
   v_sat = clampf(v, -BAL_V_MAX, BAL_V_MAX);
-  if (allow_i && BAL_KI > 0.0f) {
+  if (allow_i && bal_ki > 0.0f) {
     if ((v_sat < BAL_V_MAX && v_sat > -BAL_V_MAX) || (err * v < 0.0f)) {
       pitch_i += err * dt;
     }
-    pitch_i = clampf(pitch_i, -BAL_V_MAX / BAL_KI, BAL_V_MAX / BAL_KI);
+    pitch_i = clampf(pitch_i, -BAL_V_MAX / bal_ki, BAL_V_MAX / bal_ki);
   }
 
   /* One effort for both wheels. WHEEL_FWD only changes the motor sign,
    * so the duties stay equal in magnitude and opposite in sign. */
+#if WHEEL_TUNE
+  /* Step test: 0, +STEP, 0, -STEP. Tilt does not affect the wheels. */
+  {
+    int phase = (int)(tune_t / WHEEL_TUNE_HOLD_S) % 4;
+    tune_t += dt;
+    v_sat = (phase == 1) ? WHEEL_TUNE_STEP
+          : (phase == 3) ? -WHEEL_TUNE_STEP : 0.0f;
+  }
+#endif
+
   cmd->v_cmd = v_sat;
   {
-    float fwd = 0.5f * (WHEEL_FWD_A * speed_f[0] + WHEEL_FWD_B * speed_f[1]);
+    /* Wheel B's encoder is broken: use wheel A for both wheels. The wheels
+     * get equal and opposite duty, so they spin at about the same speed.
+     * With both encoders working this was
+     * 0.5f * (WHEEL_FWD_A * speed_f[0] + WHEEL_FWD_B * speed_f[1]). */
+    float fwd = WHEEL_FWD_A * speed_f[0];
     float u = wheel_pi(&wheel_i, v_sat, fwd, dt, allow_i) * ramp;
     cmd->duty[0] = WHEEL_FWD_A * u;
     cmd->duty[1] = WHEEL_FWD_B * u;
+    cmd->v_meas = fwd;
+    cmd->effort = u;
   }
 
   trim = HIP_SIGN * (HIP_KP * err + HIP_KD * rate);

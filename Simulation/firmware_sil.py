@@ -50,9 +50,13 @@ class BalanceMeas(ctypes.Structure):
 
 
 class BalanceCmd(ctypes.Structure):
+    """Debe coincidir campo por campo con BalanceCmd de balance.h. Si el equipo agrega
+    campos al struct, hay que agregarlos aqui (si no, Balance_Step escribe fuera de la memoria)."""
     _fields_ = [("duty", ctypes.c_float * 2),
                 ("hip_rad", ctypes.c_float * 2),
-                ("v_cmd", ctypes.c_float)]
+                ("v_cmd", ctypes.c_float),
+                ("v_meas", ctypes.c_float),      # agregado en balance.h el 7 dic (33543b2)
+                ("effort", ctypes.c_float)]
 
 
 # ======================================================================
@@ -73,8 +77,15 @@ def compilar(defines=None, firmware_dir=None):
     h = open(src_h).read()
     c = open(src_c).read()
     defines = {k: v for k, v in (defines or {}).items() if v is not None}
+    orig = leer_defines(h)
     for k, v in defines.items():
-        val = f"{float(v)!r}f" if isinstance(v, (int, float)) else str(v)
+        o = orig.get(k, "")
+        if isinstance(v, (int, float)) and o and "." not in o and not o.rstrip("uU").endswith(("f", "F")):
+            val = f"{int(v)}" + ("u" if o.endswith(("u", "U")) else "")   # entero (#if, contadores)
+        elif isinstance(v, (int, float)):
+            val = f"{float(v)!r}f"
+        else:
+            val = str(v)
         h, n = re.subn(rf"^(\s*#define\s+{k}\s+)[^/\n]+?(\s*(?:/\*.*)?)$", rf"\g<1>{val}\g<2>", h, flags=re.M)
         if n == 0:
             sys.exit(f"firmware_defines: {k} no existe en balance.h")
@@ -102,6 +113,12 @@ def compilar(defines=None, firmware_dir=None):
     so.Balance_Step.argtypes = [ctypes.POINTER(BalanceMeas), ctypes.c_float, ctypes.POINTER(BalanceCmd)]
     for f in (so.Balance_Reset, so.Balance_ReleaseWheels, so.Balance_HipBase, so.Balance_Step):
         f.restype = None
+    if hasattr(so, "Balance_SetGains"):                  # balance.c desde el 7 dic: p= i= d= por USB
+        so.Balance_SetGains.argtypes = [ctypes.c_float] * 3
+        so.Balance_SetGains.restype = None
+    if "v_meas" not in h:
+        sys.exit("Este balance.h no tiene v_meas/effort en BalanceCmd: es anterior al 7 dic.\n"
+                 "Usa firmware_sil.py de esa version, o actualiza el firmware desde GitHub.")
     return so, leer_defines(h)
 
 
@@ -151,6 +168,11 @@ class MainC:
         rest = (ctypes.c_float * 2)(fw[0] + self.stance, fw[1] - self.stance)
         self.so.Balance_Reset(ctypes.byref(rest))
         self.so.Balance_ReleaseWheels()
+        # main.c: "p= i= d=" por USB. balance.h arranca con BAL_KP/KI/KD (hoy 0); el robot real
+        # recibe las ganancias por USB. Aqui se le mandan las de config.py, "pid_usb".
+        usb = self.cfg.get("pid_usb")
+        if usb is not None and hasattr(self.so, "Balance_SetGains"):
+            self.so.Balance_SetGains(*[ctypes.c_float(float(x)) for x in usb])
 
     def step(self, st, cmd, dt):
         out = Output()
@@ -170,10 +192,13 @@ class MainC:
 
         # compute_tilt(): la simulacion ya entrega la inclinacion con el signo de
         # BAL_TILT_AXIS / BAL_TILT_SIGN aplicado (+ = hacia la cara).
-        self.meas.tilt_err_rad = st.pitch - self.upright_zero
+        # main.c: tilt_err = tilt - upright_zero - setpoint_rad ("s=" por USB).
+        nivel = st.pitch - self.upright_zero
+        self.meas.tilt_err_rad = nivel - np.radians(self.cfg.get("setpoint_deg", 0.0))
         self.meas.tilt_rate = st.pitch_rate
 
-        if self.fault or abs(self.meas.tilt_err_rad) > self.fall:
+        # El corte por caida se mide desde el nivel armado, no desde el setpoint (main.c).
+        if self.fault or abs(nivel) > self.fall:
             self.fault = True                  # enter_fault("leaned past the cutoff")
             out.info = "FAULT: leaned past the cutoff (Motor_Brake)"
             fw = (ctypes.c_float * 2)()
@@ -190,5 +215,5 @@ class MainC:
         out.hip_q_des[:] = [self.cmd.hip_rad[0], -self.cmd.hip_rad[1]]
         out.hip_kp[:], out.hip_kd[:], out.hip_tmax = self.hip_kp, self.hip_kd, self.hip_tmax
         out.info = (f"tilt {np.degrees(self.meas.tilt_err_rad):5.1f} deg  v_cmd {self.cmd.v_cmd:5.1f} rad/s"
-                    f"  duty {duty[0]:5.0f} {duty[1]:5.0f}")
+                    f"  v_meas {self.cmd.v_meas:5.1f}  duty {duty[0]:5.0f} {duty[1]:5.0f}")
         return out

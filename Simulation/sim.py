@@ -397,9 +397,18 @@ def ganancias(robot):
     D = getattr(robot.ctrl, "D", None)
     if D is not None:                                    # firmware en C: los #define compilados
         fdir = robot.cfg_nom.get("firmware_dir") or "repo (GitHub)"
-        keys = ("BAL_KP", "BAL_KI", "BAL_KD", "WHEEL_KP", "WHEEL_KI", "BAL_VEL_K", "BAL_POS_K")
+        keys = ("BAL_KP", "BAL_KI", "BAL_KD", "WHEEL_KP", "WHEEL_KI", "SPEED_ALPHA", "BAL_VEL_K", "BAL_POS_K")
         nombres = [k for k in keys if k in D]
         valores = [D[k].rstrip("fF") for k in nombres]
+        usb = robot.cfg_nom.get("pid_usb")
+        if usb is not None:                              # p= i= d= por USB (main.c)
+            for k, v in zip(("BAL_KP", "BAL_KI", "BAL_KD"), usb):
+                if k in nombres:
+                    valores[nombres.index(k)] = f"{v} (USB)"
+        sp = robot.cfg_nom.get("setpoint_deg", 0.0)
+        if sp:
+            nombres.append("setpoint")
+            valores.append(f"{sp} deg (USB s=)")
         return f"balance.h: {fdir}", nombres, valores
     c = robot.cfg_nom
     pares = (("BAL_KP", "team_bal_kp"), ("BAL_KI", "team_bal_ki"), ("BAL_KD", "team_bal_kd"),

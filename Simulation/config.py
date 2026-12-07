@@ -226,6 +226,13 @@ CONFIG = {
     #   "equilibrio" = lo sostuvieron en su punto de equilibrio
     #   "nivel"      = lo sostuvieron con el chasis nivelado (el CoM no esta sobre el eje: NO es el equilibrio)
     "armado": "equilibrio",
+    # main.c (7 dic): "s=" por USB, en grados desde el nivel armado. main.c arranca con -5.5 deg
+    # (setpoint_rad = -0.096). Con armado "equilibrio" dejar 0; para reproducir el procedimiento
+    # real (armado "nivel" + setpoint) usar --set armado="'nivel'" --set setpoint_deg=-5.5
+    "setpoint_deg": 0.0,
+    # main.c (7 dic): "p= i= d=" por USB. balance.h arranca con BAL_KP=KI=KD=0 y el equipo las
+    # manda en vivo. None = usar las de balance.h. Ej: [150, 400, 8]
+    "pid_usb": None,
 
 
     # Simulacion
