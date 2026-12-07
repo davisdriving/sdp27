@@ -69,13 +69,19 @@ class Robot:
         # modelo de motor que usan los controladores (nominal)
         self.motor = H.wheel_motor(self.cfg_nom)
         self.ctrl_kind = "equipo"
-        self.ctrl = C.TeamController(self.cfg_nom, self.table, self.motor)
+        self.ctrl = self._nuevo_controlador(self.cfg_nom)
         self.env = E.Environment(self)
         self.rng = np.random.default_rng(seed)
         self.buf = S.TruthBuffer(self.m.opt.timestep)
         self._row = np.zeros(S.NCOL)
         self._f6 = np.zeros(6)
         self.reset()
+
+    def _nuevo_controlador(self, cfg):
+        if cfg.get("controlador", "python") == "firmware_c":
+            import firmware_sil
+            return firmware_sil.MainC(cfg, self.table, self.motor)
+        return C.TeamController(cfg, self.table, self.motor)
 
     def set_controller(self, updates=None, kind=None):
         """Reconstruye el controlador con otras ganancias (entrenar.py). El robot simulado no cambia."""
@@ -84,7 +90,7 @@ class Robot:
         cfg = dict(self.cfg_nom)
         cfg.update(updates or {})
         self.cfg_ctrl = cfg
-        self.ctrl = C.TeamController(cfg, self.table, self.motor)
+        self.ctrl = self._nuevo_controlador(cfg)
 
     # ------------------------------------------------------------------ geometria
     def set_pose(self, d, height, z_extra=0.002):
@@ -185,7 +191,7 @@ class Robot:
         m.body_inertia[:] = self._nom["body_inertia"] * scale[:, None]
         off = sc.get("bateria_offset")
         if off is not None:
-            frac = cp["masa_bateria"] / max(m.body_mass[self.b_ch], 1e-6)
+            frac = config_mod.masa_bateria_robot(cp) / max(m.body_mass[self.b_ch], 1e-6)
             m.body_ipos[self.b_ch, 0] += frac * off[0]
             m.body_ipos[self.b_ch, 1] += frac * off[1]
         for w in ("wheel_L", "wheel_R"):
