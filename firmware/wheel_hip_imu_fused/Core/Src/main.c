@@ -517,7 +517,7 @@ static void learn_encoder_signs(int16_t duty_a, int16_t duty_b)
  * armed level, the same frame as s=. vcmd is the balance PID output and
  * vmeas the filtered wheel speed, both rad/s. duty is motor A, per-mille. */
 static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
-                      int16_t duty_a)
+                      int16_t duty_a, int16_t duty_b)
 {
   static char m[240];
   char a[16], sp[16], e[16], vc[16], vm[16], h0[16], h1[16];
@@ -533,7 +533,7 @@ static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
     hip1 = (angle_rad[1] - target[1]) * BAL_RAD2DEG;
   }
   n = snprintf(m, sizeof m,
-               "%s t=%lu ang=%s sp=%s err=%s rate=%d vcmd=%s vmeas=%s duty=%d hiperr=%s/%s hf=%s/%s hm=%d/%d hip=%s/%s\r\n",
+               "%s t=%lu ang=%s sp=%s err=%s rate=%d vcmd=%s vmeas=%s duty=%d/%d hiperr=%s/%s hf=%s/%s hm=%d/%d hip=%s/%s\r\n",
                !wheels_released ? "HIP" : (BAL_WHEELS_ON ? "RUN" : "DRY"),
                (unsigned long)HAL_GetTick(),
                f2(a, (tilt_sel - upright_zero) * BAL_RAD2DEG),
@@ -542,7 +542,7 @@ static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
                iround(meas->tilt_rate * BAL_RAD2DEG),
                f2(vc, cmd ? cmd->v_cmd : 0.0f),
                f2(vm, cmd ? cmd->v_meas : 0.0f),
-               (int)duty_a,
+               (int)duty_a, (int)duty_b,
                f2(h0, hip0), f2(h1, hip1),
                fault_str(f0, hip_faults[0]), fault_str(f1, hip_faults[1]),
                (int)hip_mode[0], (int)hip_mode[1],
@@ -632,7 +632,7 @@ static void run_once(void)
     }
     if ((now - last_print_ms) >= DIAG_PERIOD_MS) {
       last_print_ms = now;
-      if (ack_pending) print_ack(); else print_run(&meas, NULL, 0);
+      if (ack_pending) print_ack(); else print_run(&meas, NULL, 0, 0);
     }
     return;
   }
@@ -659,7 +659,7 @@ static void run_once(void)
     }
     if ((now - last_print_ms) >= DIAG_PERIOD_MS) {
       last_print_ms = now;
-      if (ack_pending) print_ack(); else print_run(&meas, NULL, probe_a);
+      if (ack_pending) print_ack(); else print_run(&meas, NULL, probe_a, probe_b);
     }
     return;
   }
@@ -693,7 +693,7 @@ static void run_once(void)
 #else
   if ((now - last_print_ms) >= DIAG_PERIOD_MS) {
     last_print_ms = now;
-    if (ack_pending) print_ack(); else print_run(&meas, &cmd, duty_a);
+    if (ack_pending) print_ack(); else print_run(&meas, &cmd, duty_a, duty_b);
   }
 #endif
 }
