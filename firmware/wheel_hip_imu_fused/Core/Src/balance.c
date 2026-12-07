@@ -139,7 +139,11 @@ void Balance_Step(const BalanceMeas *meas, float dt, BalanceCmd *cmd)
 
   cmd->v_cmd = v_sat;
   {
-    float fwd = 0.5f * (WHEEL_FWD_A * speed_f[0] + WHEEL_FWD_B * speed_f[1]);
+    /* Wheel B's encoder is broken: use wheel A for both wheels. The wheels
+     * get equal and opposite duty, so they spin at about the same speed.
+     * With both encoders working this was
+     * 0.5f * (WHEEL_FWD_A * speed_f[0] + WHEEL_FWD_B * speed_f[1]). */
+    float fwd = WHEEL_FWD_A * speed_f[0];
     float u = wheel_pi(&wheel_i, v_sat, fwd, dt, allow_i) * ramp;
     cmd->duty[0] = WHEEL_FWD_A * u;
     cmd->duty[1] = WHEEL_FWD_B * u;
