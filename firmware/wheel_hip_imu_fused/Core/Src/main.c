@@ -108,6 +108,8 @@ static float rest_rad[N_MOTORS];
 static float angle_rad[N_MOTORS];
 static uint32_t last_rx_ms[N_MOTORS];
 static bool angle_ok[N_MOTORS];
+static uint8_t hip_faults[N_MOTORS];   /* fault bits seen since power-up */
+static uint8_t hip_mode[N_MOTORS];     /* 0 Reset, 1 Cali, 2 Run (latest) */
 
 static uint32_t enc_prev_a;
 static uint16_t enc_prev_b;
@@ -236,6 +238,23 @@ static void service_serial(void)
   }
 }
 
+/* RobStride fault bits, manual 4.1.3 (type 2 ID bits 16-21), shifted to
+ * bit 0: 0 undervoltage, 1 overcurrent, 2 overtemp, 3 magnetic encoder,
+ * 4 HALL encoder, 5 uncalibrated. Prints e.g. "UV+OC", or "ok". */
+static const char *fault_str(char *b, uint8_t bits)
+{
+  static const char *const name[6] = {"UV", "OC", "OT", "MAG", "HALL", "UNCAL"};
+  int n = 0;
+
+  b[0] = '\0';
+  for (int k = 0; k < 6; k++) {
+    if (bits & (1u << k)) {
+      n += snprintf(b + n, (size_t)(24 - n), "%s%s", n ? "+" : "", name[k]);
+    }
+  }
+  return n ? b : "ok";
+}
+
 static void print_ack(void)
 {
   static char m[120];
@@ -352,6 +371,8 @@ static void poll_feedback(void)
       if (f.id == motor_ids[i]) {
         angle_rad[i] = f.pos_rad;
         angle_ok[i] = true;
+        hip_faults[i] |= f.faults;
+        hip_mode[i] = f.mode;
         last_rx_ms[i] = now;
       }
     }
@@ -500,6 +521,7 @@ static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
 {
   static char m[180];
   char a[16], sp[16], e[16], vc[16], vm[16], h0[16], h1[16];
+  char f0[24], f1[24];
   float hip0 = 0.0f;
   float hip1 = 0.0f;
   int n;
@@ -511,7 +533,7 @@ static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
     hip1 = (angle_rad[1] - target[1]) * BAL_RAD2DEG;
   }
   n = snprintf(m, sizeof m,
-               "%s t=%lu ang=%s sp=%s err=%s rate=%d vcmd=%s vmeas=%s duty=%d hiperr=%s/%s\r\n",
+               "%s t=%lu ang=%s sp=%s err=%s rate=%d vcmd=%s vmeas=%s duty=%d hiperr=%s/%s hf=%s/%s hm=%d/%d\r\n",
                !wheels_released ? "HIP" : (BAL_WHEELS_ON ? "RUN" : "DRY"),
                (unsigned long)HAL_GetTick(),
                f2(a, (tilt_sel - upright_zero) * BAL_RAD2DEG),
@@ -521,7 +543,9 @@ static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
                f2(vc, cmd ? cmd->v_cmd : 0.0f),
                f2(vm, cmd ? cmd->v_meas : 0.0f),
                (int)duty_a,
-               f2(h0, hip0), f2(h1, hip1));
+               f2(h0, hip0), f2(h1, hip1),
+               fault_str(f0, hip_faults[0]), fault_str(f1, hip_faults[1]),
+               (int)hip_mode[0], (int)hip_mode[1]);
   cdc_send(m, n);
 }
 
@@ -673,7 +697,10 @@ static void print_idle(void)
   uint32_t held = still_timing ? (HAL_GetTick() - still_since) : 0u;
 
   if (state == ST_FAULT) {
-    n = snprintf(m, sizeof m, "FAULT %s\r\n", fault_why);
+    char f0[24], f1[24];
+    n = snprintf(m, sizeof m, "FAULT %s hf=%s/%s hm=%d/%d\r\n", fault_why,
+                 fault_str(f0, hip_faults[0]), fault_str(f1, hip_faults[1]),
+                 (int)hip_mode[0], (int)hip_mode[1]);
   } else if (state == ST_WAIT_IMU) {
     n = snprintf(m, sizeof m, "WAIT imu quat %d gyro %d\r\n",
                  got_quat ? 1 : 0, got_gyro ? 1 : 0);
