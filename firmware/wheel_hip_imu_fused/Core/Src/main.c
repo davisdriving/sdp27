@@ -27,6 +27,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 #include "usbd_cdc_if.h"
 #include "robstride.h"
@@ -56,6 +57,8 @@ typedef enum {
 #define HIP_SAMPLE_MS         500u
 #define HIP_SAMPLE_MIN        8u
 #define CYCLE_TICKS           (BAL_PERIOD_US * 170u) /* SYSCLK = 170 MHz */
+#define DIAG_PERIOD_MS        50u    /* RUN diagnostics, 20 lines per second */
+#define SETPOINT_MAX_DEG      30.0f  /* stays inside the 37 deg fall cutoff */
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -84,6 +87,11 @@ static float tilt_pitch;
 static float tilt_sel;
 static float rate_sel;
 static float upright_zero;
+static float setpoint_rad;       /* s= command, added to the armed level */
+static char cmd_line[24];
+static uint8_t cmd_len;
+static bool ack_pending;
+static bool ack_ok;
 static uint32_t last_imu_ms;
 static uint32_t wait_imu_t0;
 static uint32_t last_print_ms;
@@ -155,6 +163,92 @@ static void cdc_send(char *buf, int n)
     n = 180;
   }
   CDC_Transmit_FS((uint8_t *)buf, (uint16_t)n);
+}
+
+/* printf float support is off in this build, so print x as "-12.34". */
+static const char *f2(char *b, float x)
+{
+  int c = iround(x * 100.0f);
+  const char *sign = (c < 0) ? "-" : "";
+  if (c < 0) {
+    c = -c;
+  }
+  snprintf(b, 16, "%s%d.%02d", sign, c / 100, c % 100);
+  return b;
+}
+
+/* One command line: p=, i=, d= set the balance gains, s= the setpoint in
+ * degrees from the armed level. The reply goes out at the next print slot,
+ * so it does not collide with a diagnostics line still being sent. */
+static void run_command(void)
+{
+  char *end;
+  float x;
+  float kp, ki, kd;
+  char c = cmd_line[0];
+
+  ack_pending = true;
+  ack_ok = false;
+  if (cmd_len < 3 || cmd_line[1] != '=') {
+    return;
+  }
+  x = strtof(&cmd_line[2], &end);
+  if (end == &cmd_line[2]) {
+    return;
+  }
+  Balance_GetGains(&kp, &ki, &kd);
+  if ((c == 'p' || c == 'i' || c == 'd') && x < 0.0f) {
+    return;
+  }
+  if (c == 'p') {
+    kp = x;
+  } else if (c == 'i') {
+    ki = x;
+  } else if (c == 'd') {
+    kd = x;
+  } else if (c == 's') {
+    if (x > SETPOINT_MAX_DEG || x < -SETPOINT_MAX_DEG) {
+      return;
+    }
+    setpoint_rad = x * BAL_DEG2RAD;
+  } else {
+    return;
+  }
+  Balance_SetGains(kp, ki, kd);
+  ack_ok = true;
+}
+
+/* Collect USB bytes into a line; Enter (CR or LF) runs it. */
+static void service_serial(void)
+{
+  uint8_t c;
+
+  while (CDC_ReadByte(&c)) {
+    if (c == '\r' || c == '\n') {
+      if (cmd_len > 0) {
+        cmd_line[cmd_len] = '\0';
+        run_command();
+        cmd_len = 0;
+      }
+    } else if (c != ' ' && cmd_len < sizeof cmd_line - 1u) {
+      cmd_line[cmd_len++] = (char)((c >= 'A' && c <= 'Z') ? c + 32 : c);
+    }
+  }
+}
+
+static void print_ack(void)
+{
+  static char m[120];
+  char a[16], b[16], d[16], s[16];
+  float kp, ki, kd;
+  int n;
+
+  Balance_GetGains(&kp, &ki, &kd);
+  n = snprintf(m, sizeof m, "%s kp=%s ki=%s kd=%s sp=%s deg\r\n",
+               ack_ok ? "OK" : "ERR use p= i= d= (>=0) or s= (+/-30).",
+               f2(a, kp), f2(b, ki), f2(d, kd), f2(s, setpoint_rad * BAL_RAD2DEG));
+  ack_pending = false;
+  cdc_send(m, n);
 }
 
 static void service_imu(void)
@@ -398,28 +492,36 @@ static void learn_encoder_signs(int16_t duty_a, int16_t duty_b)
   cdc_send(m, n);
 }
 
-static void print_run(const BalanceMeas *meas, int16_t duty_a, int16_t duty_b)
+/* Diagnostics, one line per DIAG_PERIOD_MS. Angles are degrees from the
+ * armed level, the same frame as s=. vcmd is the balance PID output and
+ * vmeas the filtered wheel speed, both rad/s. duty is motor A, per-mille. */
+static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
+                      int16_t duty_a)
 {
   static char m[180];
-  int hip0 = 0;
-  int hip1 = 0;
+  char a[16], sp[16], e[16], vc[16], vm[16], h0[16], h1[16];
+  float hip0 = 0.0f;
+  float hip1 = 0.0f;
   int n;
 
   if (angle_ok[0] && angle_ok[1]) {
     float target[2];
     Balance_HipBase(target);
-    hip0 = iround((angle_rad[0] - target[0]) * BAL_RAD2DEG * 100.0f);
-    hip1 = iround((angle_rad[1] - target[1]) * BAL_RAD2DEG * 100.0f);
+    hip0 = (angle_rad[0] - target[0]) * BAL_RAD2DEG;
+    hip1 = (angle_rad[1] - target[1]) * BAL_RAD2DEG;
   }
   n = snprintf(m, sizeof m,
-               "%s err %d cdg rate %d dps duty %d %d rpm %d %d hiperr %d %d cdg\r\n",
+               "%s t=%lu ang=%s sp=%s err=%s rate=%d vcmd=%s vmeas=%s duty=%d hiperr=%s/%s\r\n",
                !wheels_released ? "HIP" : (BAL_WHEELS_ON ? "RUN" : "DRY"),
-               iround(meas->tilt_err_rad * BAL_RAD2DEG * 100.0f),
+               (unsigned long)HAL_GetTick(),
+               f2(a, (tilt_sel - upright_zero) * BAL_RAD2DEG),
+               f2(sp, setpoint_rad * BAL_RAD2DEG),
+               f2(e, meas->tilt_err_rad * BAL_RAD2DEG),
                iround(meas->tilt_rate * BAL_RAD2DEG),
-               (int)duty_a, (int)duty_b,
-               iround(meas->wheel_rad_s[0] * 9.5493f),
-               iround(meas->wheel_rad_s[1] * 9.5493f),
-               hip0, hip1);
+               f2(vc, cmd ? cmd->v_cmd : 0.0f),
+               f2(vm, cmd ? cmd->v_meas : 0.0f),
+               (int)duty_a,
+               f2(h0, hip0), f2(h1, hip1));
   cdc_send(m, n);
 }
 
@@ -464,7 +566,8 @@ static void run_once(void)
   service_imu();
   compute_tilt();
 
-  meas.tilt_err_rad = tilt_sel - upright_zero;
+  service_serial();
+  meas.tilt_err_rad = tilt_sel - upright_zero - setpoint_rad;
   meas.tilt_rate = rate_sel;
   read_wheels(dt, meas.wheel_rad_s);
 
@@ -495,9 +598,9 @@ static void run_once(void)
       probe_cnt_a = __HAL_TIM_GET_COUNTER(&htim2);
       probe_cnt_b = (uint16_t)__HAL_TIM_GET_COUNTER(&htim4);
     }
-    if ((now - last_print_ms) >= 100u) {
+    if ((now - last_print_ms) >= DIAG_PERIOD_MS) {
       last_print_ms = now;
-      print_run(&meas, 0, 0);
+      if (ack_pending) print_ack(); else print_run(&meas, NULL, 0);
     }
     return;
   }
@@ -522,15 +625,18 @@ static void run_once(void)
       enc_prev_a = __HAL_TIM_GET_COUNTER(&htim2);
       enc_prev_b = (uint16_t)__HAL_TIM_GET_COUNTER(&htim4);
     }
-    if ((now - last_print_ms) >= 100u) {
+    if ((now - last_print_ms) >= DIAG_PERIOD_MS) {
       last_print_ms = now;
-      print_run(&meas, probe_a, probe_b);
+      if (ack_pending) print_ack(); else print_run(&meas, NULL, probe_a);
     }
     return;
   }
 
+  /* Cutoff is measured from the armed level, not the setpoint, so s= can
+   * not move it. */
   if (BAL_WHEELS_ON &&
-      (meas.tilt_err_rad > BAL_FALL_RAD || meas.tilt_err_rad < -BAL_FALL_RAD)) {
+      ((tilt_sel - upright_zero) > BAL_FALL_RAD ||
+       (tilt_sel - upright_zero) < -BAL_FALL_RAD)) {
     enter_fault("leaned past the cutoff");
     return;
   }
@@ -553,9 +659,9 @@ static void run_once(void)
     print_tune(&cmd);
   }
 #else
-  if ((now - last_print_ms) >= 100u) {
+  if ((now - last_print_ms) >= DIAG_PERIOD_MS) {
     last_print_ms = now;
-    print_run(&meas, duty_a, duty_b);
+    if (ack_pending) print_ack(); else print_run(&meas, &cmd, duty_a);
   }
 #endif
 }
@@ -669,7 +775,7 @@ int main(void)
   {
     static char banner[160];
     int n = snprintf(banner, sizeof banner,
-                     "level = still IMU pose. hips +/-%d deg, wheels 5 s later. axis %s sign %d\r\n",
+                     "level = still IMU pose. hips +/-%d deg, wheels 5 s later. axis %s sign %d. cmds p= i= d= s=\r\n",
                      (int)HIP_STANCE_DEG,
                      BAL_AXIS_NAME,
                      (BAL_TILT_SIGN < 0.0f) ? -1 : 1);
@@ -692,6 +798,7 @@ int main(void)
 
     service_imu();
     compute_tilt();
+    service_serial();
 
     switch (state) {
     case ST_WAIT_IMU:
@@ -759,7 +866,7 @@ int main(void)
 
     if ((HAL_GetTick() - last_print_ms) >= 200u) {
       last_print_ms = HAL_GetTick();
-      print_idle();
+      if (ack_pending) print_ack(); else print_idle();
     }
     HAL_Delay(10);
   }

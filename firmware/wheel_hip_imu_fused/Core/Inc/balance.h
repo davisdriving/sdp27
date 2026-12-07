@@ -54,7 +54,8 @@
 #define WHEEL_PROBE_MS   180u
 #define WHEEL_PROBE_MIN_COUNTS 30
 
-/* Tilt (rad, rad/s) to wheel speed (rad/s).
+/* Tilt (rad, rad/s) to wheel speed (rad/s). These are the power-up values;
+ * p=, i=, d= over USB change them live (see main.c, service_serial).
  * KP/KD are high so a few degrees, or a quick pitch rate, commands a
  * large wheel speed before the body has fallen far. */
 #define BAL_KP          55.0f
@@ -63,9 +64,9 @@
 #define BAL_V_MAX       20.0f
 
 /* Wheel speed error (rad/s) to PWM per-mille. */
-#define WHEEL_KP        180.0f
-#define WHEEL_KI        250.0f
-#define WHEEL_DUTY_MAX  900.0f
+#define WHEEL_KP        2200.0f
+#define WHEEL_KI        1500.0f
+#define WHEEL_DUTY_MAX  950.0f
 #define SPEED_ALPHA     0.50f
 #define WHEEL_RAMP_S    0.15f
 
@@ -74,7 +75,7 @@
  * robot upright with the wheels off the ground. Instead of the text line,
  * USB prints "t_ms,v_cmd,v_meas,effort" every WHEEL_TUNE_LOG_MS
  * (speeds in rad/s x100, effort in PWM per-mille). Set back to 0 to balance. */
-#define WHEEL_TUNE         1
+#define WHEEL_TUNE         0
 #define WHEEL_TUNE_STEP    3.0f   /* rad/s, about 29 rpm */
 #define WHEEL_TUNE_HOLD_S  1.0f
 #define WHEEL_TUNE_LOG_MS  20u    /* 50 lines per second */
@@ -127,5 +128,7 @@ void Balance_Reset(const float rest_rad[2]);
 void Balance_ReleaseWheels(void);
 void Balance_HipBase(float hip_rad[2]);
 void Balance_Step(const BalanceMeas *meas, float dt, BalanceCmd *cmd);
+void Balance_SetGains(float kp, float ki, float kd);
+void Balance_GetGains(float *kp, float *ki, float *kd);
 
 #endif /* BALANCE_H */

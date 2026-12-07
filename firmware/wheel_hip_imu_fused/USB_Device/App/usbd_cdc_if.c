@@ -94,6 +94,11 @@ uint8_t UserRxBufferFS[APP_RX_DATA_SIZE];
 uint8_t UserTxBufferFS[APP_TX_DATA_SIZE];
 
 /* USER CODE BEGIN PRIVATE_VARIABLES */
+/* Bytes from the PC. CDC_Receive_FS (USB interrupt) writes, main reads. */
+#define CDC_RX_RING 128u
+static volatile uint8_t rx_ring[CDC_RX_RING];
+static volatile uint16_t rx_head;
+static volatile uint16_t rx_tail;
 
 /* USER CODE END PRIVATE_VARIABLES */
 
@@ -261,6 +266,14 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
 static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
 {
   /* USER CODE BEGIN 6 */
+  for (uint32_t k = 0; k < *Len; k++) {
+    uint16_t next = (uint16_t)((rx_head + 1u) % CDC_RX_RING);
+    if (next == rx_tail) {
+      break;                     /* full: drop the rest */
+    }
+    rx_ring[rx_head] = Buf[k];
+    rx_head = next;
+  }
   USBD_CDC_SetRxBuffer(&hUsbDeviceFS, &Buf[0]);
   USBD_CDC_ReceivePacket(&hUsbDeviceFS);
   return (USBD_OK);
@@ -316,6 +329,16 @@ static int8_t CDC_TransmitCplt_FS(uint8_t *Buf, uint32_t *Len, uint8_t epnum)
 }
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_IMPLEMENTATION */
+/* Returns 1 and one received byte, or 0 if nothing is waiting. */
+int CDC_ReadByte(uint8_t *c)
+{
+  if (rx_tail == rx_head) {
+    return 0;
+  }
+  *c = rx_ring[rx_tail];
+  rx_tail = (uint16_t)((rx_tail + 1u) % CDC_RX_RING);
+  return 1;
+}
 
 /* USER CODE END PRIVATE_FUNCTIONS_IMPLEMENTATION */
 

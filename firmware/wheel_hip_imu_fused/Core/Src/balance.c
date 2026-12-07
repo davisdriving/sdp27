@@ -9,6 +9,9 @@ static float speed_f[2];
 static float ramp_s;
 static bool speed_init;
 static float tune_t;
+static float bal_kp = BAL_KP;
+static float bal_ki = BAL_KI;
+static float bal_kd = BAL_KD;
 
 static float clampf(float x, float lo, float hi)
 {
@@ -45,6 +48,25 @@ void Balance_ReleaseWheels(void)
   ramp_s = 0.0f;
   speed_init = false;
   tune_t = 0.0f;
+}
+
+/* Live gain change from the USB commands. The integrator is cleared when
+ * KI changes, because KI * pitch_i would otherwise jump to a new value. */
+void Balance_SetGains(float kp, float ki, float kd)
+{
+  if (ki != bal_ki) {
+    pitch_i = 0.0f;
+  }
+  bal_kp = kp;
+  bal_ki = ki;
+  bal_kd = kd;
+}
+
+void Balance_GetGains(float *kp, float *ki, float *kd)
+{
+  *kp = bal_kp;
+  *ki = bal_ki;
+  *kd = bal_kd;
 }
 
 /* Speed PI in the pin frame. Integrator stays put while the output is
@@ -94,13 +116,13 @@ void Balance_Step(const BalanceMeas *meas, float dt, BalanceCmd *cmd)
 
   err = meas->tilt_err_rad;
   rate = meas->tilt_rate;
-  v = BAL_KP * err + BAL_KI * pitch_i + BAL_KD * rate;
+  v = bal_kp * err + bal_ki * pitch_i + bal_kd * rate;
   v_sat = clampf(v, -BAL_V_MAX, BAL_V_MAX);
-  if (allow_i && BAL_KI > 0.0f) {
+  if (allow_i && bal_ki > 0.0f) {
     if ((v_sat < BAL_V_MAX && v_sat > -BAL_V_MAX) || (err * v < 0.0f)) {
       pitch_i += err * dt;
     }
-    pitch_i = clampf(pitch_i, -BAL_V_MAX / BAL_KI, BAL_V_MAX / BAL_KI);
+    pitch_i = clampf(pitch_i, -BAL_V_MAX / bal_ki, BAL_V_MAX / bal_ki);
   }
 
   /* One effort for both wheels. WHEEL_FWD only changes the motor sign,
