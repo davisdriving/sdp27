@@ -47,6 +47,10 @@ CONFIG = {
     # Bateria: "al centro, hacia atras" [EQUIPO]. Sus 229 mm caben justo a lo ancho (230 mm), asi que
     # va de izquierda a derecha, acostada sobre la placa base y pegada a la placa trasera.
     # Acostada / parada y la distancia exacta a la placa trasera son SUPOSICION: MEDIR.
+    # La bateria va FUERA del robot (cable a la bateria) [EQUIPO, 7 dic]: no suma peso ni mueve el
+    # centro de masa. Electricamente es la misma (bateria, BMS y fusible siguen en el modelo).
+    # True = dentro del chasis, en bateria_x/y/z.
+    "bateria_a_bordo": False,
     "bateria_x": -0.073, "bateria_y": 0.000, "bateria_z": 0.0125,
     "bateria_tamano": [0.072, 0.229, 0.025],    # x, y, z: pack 229 x 72 x 25 mm [DATASHEET NEXUS]
     # Electronica: en el centro del piso del chasis (foto desde arriba) [EQUIPO]; tamano [ESTIMADO]
@@ -71,7 +75,7 @@ CONFIG = {
     # Coincide con el firmware (11 PPR x 4 x 50 = 2200) y con el PDR ("105 RPM at rated load").
     # OJO: el PDR dice que es de 24 V y el MDR y motor.h dicen 12 V. Mirar la etiqueta y poner
     # aqui 12 o 24. Los dos estan en RUEDA_DATASHEET (abajo); el resto se calcula solo.
-    "rueda_version_V": 12,
+    "rueda_version_V": 24,
     "rueda_vel_sin_carga": None,         # None = la de la hoja de datos (192 rpm a su voltaje)
     "rueda_corriente_bloqueo": None,     # None = hoja de datos (12 V: 3.5 A, 24 V: 2.5 A)
     "rueda_corriente_vacio": None,       # None = hoja de datos (12 V: 0.16 A, 24 V: 0.10 A)
@@ -208,6 +212,21 @@ CONFIG = {
     "team_wheel_kp": 80.0, "team_wheel_ki": 100.0, "team_duty_max": 900.0,
     "team_speed_alpha": 0.5, "team_caida_rad": 0.65, "team_rampa_s": 0.15, "team_vel_k": 0.1, "team_pos_k": 0.08,
 
+    # Controlador del robot simulado:
+    #   "firmware_c" = compila y corre SU balance.c real (firmware_sil.py), sin traduccion.
+    #   "python"     = la traduccion a Python de controllers.py (con team_* de arriba).
+    "controlador": "firmware_c",
+    # #define de balance.h que se quieren cambiar SIN tocar sus archivos (vacio = balance.h tal cual).
+    # Tambien desde la linea de comandos: --set BAL_KI=400 --set WHEEL_KP=80
+    "firmware_defines": {},
+    # Carpeta Core/ del firmware que se compila. None = ../firmware/wheel_hip_imu_fused/Core (el del repo,
+    # tal cual). "firmware_propuesta" = copia con los cambios propuestos (ganancias + velocidad/posicion).
+    "firmware_dir": None,
+    # Como se armo el robot (main.c guarda como "derecho" la pose en que lo sostienen quieto):
+    #   "equilibrio" = lo sostuvieron en su punto de equilibrio
+    #   "nivel"      = lo sostuvieron con el chasis nivelado (el CoM no esta sobre el eje: NO es el equilibrio)
+    "armado": "equilibrio",
+
 
     # Simulacion
     "paso_tiempo": 0.001,
@@ -273,6 +292,11 @@ def _masa_escalable(c):
             + c["masa_tornilleria"] + c["masa_electronica"])
 
 
+def masa_bateria_robot(cfg):
+    """Masa de bateria que carga el robot (0 si la bateria va afuera)."""
+    return cfg["masa_bateria"] if cfg.get("bateria_a_bordo", True) else 0.0
+
+
 def es_rs05(cfg):
     return str(cfg.get("rueda_tipo", "motorreductor")).lower() == "rs05"
 
@@ -295,6 +319,11 @@ def apply_overrides(cfg, items):
     for it in items or []:
         k, v = it.split("=", 1)
         k = k.strip()
+        if k.isupper():                       # un #define de balance.h, ej: --set BAL_KI=400
+            fd = dict(cfg.get("firmware_defines") or {})
+            fd[k] = ast.literal_eval(v)
+            cfg["firmware_defines"] = fd
+            continue
         if k not in cfg:
             raise SystemExit(f"Parametro desconocido: {k}. Revisa config.py")
         try:
@@ -308,5 +337,5 @@ def total_mass(cfg):
     c = cfg
     return (2 * (c["masa_femur_motor"] + c["masa_femur_libre"] + c["masa_tibia"] + c["masa_caja_motor"]
                  + c["masa_motor_cadera"] + c["masa_panel_lateral"] + masa_motor_rueda(c) + c["masa_rueda"])
-            + c["masa_bateria"] + c["masa_placa_frontal"] + c["masa_placa_trasera"] + c["masa_placa_base"]
+            + masa_bateria_robot(c) + c["masa_placa_frontal"] + c["masa_placa_trasera"] + c["masa_placa_base"]
             + c["masa_tornilleria"] + c["masa_electronica"])

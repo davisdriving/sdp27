@@ -1,0 +1,194 @@
+"""
+firmware_sil.py - Corre SU firmware en C dentro de la simulacion ("software in the loop").
+
+No hay una traduccion a Python del controlador: se compila el balance.c REAL de
+    ../firmware/wheel_hip_imu_fused/Core/Src/balance.c   (+ Inc/balance.h)
+y se llama a Balance_Reset / Balance_ReleaseWheels / Balance_Step igual que main.c.
+Lo que hace main.c alrededor de esas llamadas esta copiado aqui, en Python, en la clase
+MainC (mismos nombres que en main.c):
+
+  compute_tilt()   inclinacion y velocidad de inclinacion del IMU (con BAL_TILT_SIGN)
+  armado           upright_zero = promedio de la inclinacion mientras esta quieto
+  read_wheels()    cuentas del encoder / dt, en el marco del pin (rueda B espejada)
+  run_once()       corte por caida (BAL_FALL_RAD) -> Balance_Step -> Motor_SetSpeed
+
+Diferencias con el robot (todas antes de que corra el balance):
+  - no se simulan los 5 s de WHEEL_START_DELAY_MS ni el pulso de prueba de las ruedas:
+    la simulacion empieza con las ruedas ya liberadas (Balance_ReleaseWheels);
+  - el armado no espera 700 ms quieto: toma la inclinacion del primer ciclo;
+  - las caderas: la simulacion no sabe cual es el angulo de "reposo" del robot real, asi
+    que se le pasa a Balance_Reset un rest_rad tal que hip_base = la postura inicial de
+    la simulacion (Balance_Reset le resta/suma HIP_STANCE_DEG).
+
+Los #define se pueden cambiar SIN tocar sus archivos: config.py, "firmware_defines".
+Se compila una copia en .firmware_build/ con esos valores; sus archivos no se modifican.
+
+Necesita un compilador de C: en Mac, "xcode-select --install" (una sola vez).
+"""
+import ctypes
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+import numpy as np
+
+import config as config_mod
+from controllers import Output
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIRMWARE_DIR = os.path.normpath(os.path.join(HERE, "..", "firmware", "wheel_hip_imu_fused", "Core"))
+BUILD_DIR = os.path.join(HERE, ".firmware_build")
+
+
+class BalanceMeas(ctypes.Structure):
+    _fields_ = [("tilt_err_rad", ctypes.c_float),
+                ("tilt_rate", ctypes.c_float),
+                ("wheel_rad_s", ctypes.c_float * 2)]
+
+
+class BalanceCmd(ctypes.Structure):
+    _fields_ = [("duty", ctypes.c_float * 2),
+                ("hip_rad", ctypes.c_float * 2),
+                ("v_cmd", ctypes.c_float)]
+
+
+# ======================================================================
+def leer_defines(texto):
+    return {m.group(1): m.group(2).strip() for m in
+            re.finditer(r"^\s*#define\s+(\w+)\s+([^/\n]+?)\s*(?:/\*.*)?$", texto, re.M)}
+
+
+def compilar(defines=None, firmware_dir=None):
+    """Compila balance.c con los #define de balance.h (o los de `defines`) y devuelve
+    (libreria, defines_usados)."""
+    fdir = firmware_dir or FIRMWARE_DIR
+    src_c = os.path.join(fdir, "Src", "balance.c")
+    src_h = os.path.join(fdir, "Inc", "balance.h")
+    if not (os.path.exists(src_c) and os.path.exists(src_h)):
+        sys.exit(f"No encuentro balance.c / balance.h en {fdir}.\n"
+                 "firmware_sil.py espera estar en sdp27/Simulation/ junto a sdp27/firmware/.")
+    h = open(src_h).read()
+    c = open(src_c).read()
+    defines = {k: v for k, v in (defines or {}).items() if v is not None}
+    for k, v in defines.items():
+        val = f"{float(v)!r}f" if isinstance(v, (int, float)) else str(v)
+        h, n = re.subn(rf"^(\s*#define\s+{k}\s+)[^/\n]+?(\s*(?:/\*.*)?)$", rf"\g<1>{val}\g<2>", h, flags=re.M)
+        if n == 0:
+            sys.exit(f"firmware_defines: {k} no existe en balance.h")
+    clave = hashlib.sha1((h + c).encode()).hexdigest()[:12]
+    os.makedirs(BUILD_DIR, exist_ok=True)
+    lib = os.path.join(BUILD_DIR, f"libbalance_{clave}.so")
+    if not os.path.exists(lib):
+        bdir = os.path.join(BUILD_DIR, clave)
+        os.makedirs(bdir, exist_ok=True)
+        open(os.path.join(bdir, "balance.h"), "w").write(h)
+        open(os.path.join(bdir, "balance.c"), "w").write(c)
+        cc = os.environ.get("CC") or shutil.which("cc") or shutil.which("clang") or shutil.which("gcc")
+        if cc is None:
+            sys.exit("No hay compilador de C. En Mac: xcode-select --install")
+        tmp = f"{lib}.{os.getpid()}.tmp"
+        cmd = [cc, "-O2", "-shared", "-fPIC", "-I", bdir, os.path.join(bdir, "balance.c"), "-o", tmp]
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode != 0:
+            sys.exit("Error compilando balance.c:\n" + r.stderr)
+        os.replace(tmp, lib)          # atomico: varios procesos pueden compilar a la vez
+    so = ctypes.CDLL(lib)
+    so.Balance_Reset.argtypes = [ctypes.POINTER(ctypes.c_float * 2)]
+    so.Balance_ReleaseWheels.argtypes = []
+    so.Balance_HipBase.argtypes = [ctypes.POINTER(ctypes.c_float * 2)]
+    so.Balance_Step.argtypes = [ctypes.POINTER(BalanceMeas), ctypes.c_float, ctypes.POINTER(BalanceCmd)]
+    for f in (so.Balance_Reset, so.Balance_ReleaseWheels, so.Balance_HipBase, so.Balance_Step):
+        f.restype = None
+    return so, leer_defines(h)
+
+
+def num(d, k):
+    return float(d[k].rstrip("fFuU"))
+
+
+# ======================================================================
+class MainC:
+    """Lo que hace main.c alrededor de balance.c, cada 5 ms (BAL_PERIOD_US)."""
+
+    def __init__(self, cfg, leg_table, motor):
+        self.cfg, self.motor, self.leg = cfg, motor, leg_table
+        fdir = cfg.get("firmware_dir")
+        if fdir and not os.path.isabs(fdir):
+            fdir = os.path.join(HERE, fdir)
+        self.so, self.D = compilar(cfg.get("firmware_defines"), fdir)
+        self.name = "firmware C (balance.c)"
+        self.fall = num(self.D, "BAL_FALL_RAD")
+        self.fwd = (num(self.D, "WHEEL_FWD_A"), num(self.D, "WHEEL_FWD_B"))
+        self.stance = num(self.D, "HIP_STANCE_DEG") * np.pi / 180
+        self.hip_kp = num(self.D, "HIP_KP_NM_PER_RAD")       # command_hips(): ganancias MIT
+        self.hip_kd = num(self.D, "HIP_KD_NM_S_PER_RAD")
+        self.hip_tmax = num(self.D, "HIP_TORQUE_LIMIT_NM")
+        self.reset()
+
+    def gains_dict(self):
+        return {}
+
+    def reset(self, hip_hold=None):
+        self.upright_zero = None
+        self.counts_prev = None
+        self.fault = False
+        self.hip_hold = hip_hold
+        self.meas, self.cmd = BalanceMeas(), BalanceCmd()
+
+    # main.c: armado + Balance_Reset + Balance_ReleaseWheels
+    def _arranque(self, st):
+        c = self.cfg
+        if c.get("armado", "equilibrio") == "nivel":
+            self.upright_zero = 0.0          # alguien lo sostuvo con el chasis nivelado
+        else:
+            self.upright_zero = st.pitch     # lo sostuvieron en su punto de equilibrio
+        self.hip_hold = st.hip_q.copy() if self.hip_hold is None else self.hip_hold
+        # marco del RobStride: motor 2 espejado. hip_base = rest -/+ HIP_STANCE_DEG
+        fw = np.array([self.hip_hold[0], -self.hip_hold[1]])
+        rest = (ctypes.c_float * 2)(fw[0] + self.stance, fw[1] - self.stance)
+        self.so.Balance_Reset(ctypes.byref(rest))
+        self.so.Balance_ReleaseWheels()
+
+    def step(self, st, cmd, dt):
+        out = Output()
+        if self.upright_zero is None:
+            self._arranque(st)
+
+        # read_wheels(): cuentas enteras / dt. Rueda B espejada en el robot: con el signo
+        # del encoder ya aprendido, +Motor_SetSpeed se lee como +velocidad en cada pin.
+        cpr = config_mod.cpr_rueda(self.cfg)
+        counts = np.floor(st.wheel_q * cpr / (2 * np.pi))
+        if self.counts_prev is None:
+            self.counts_prev = counts
+        w = (counts - self.counts_prev) * (2 * np.pi / cpr) / dt
+        self.counts_prev = counts
+        self.meas.wheel_rad_s[0] = self.fwd[0] * w[0]
+        self.meas.wheel_rad_s[1] = self.fwd[1] * w[1]
+
+        # compute_tilt(): la simulacion ya entrega la inclinacion con el signo de
+        # BAL_TILT_AXIS / BAL_TILT_SIGN aplicado (+ = hacia la cara).
+        self.meas.tilt_err_rad = st.pitch - self.upright_zero
+        self.meas.tilt_rate = st.pitch_rate
+
+        if self.fault or abs(self.meas.tilt_err_rad) > self.fall:
+            self.fault = True                  # enter_fault("leaned past the cutoff")
+            out.info = "FAULT: leaned past the cutoff (Motor_Brake)"
+            fw = (ctypes.c_float * 2)()
+            self.so.Balance_HipBase(ctypes.byref(fw))
+            out.hip_q_des[:] = [fw[0], -fw[1]]
+            out.hip_kp[:], out.hip_kd[:], out.hip_tmax = self.hip_kp, self.hip_kd, self.hip_tmax
+            return out                         # 0 V en el motor = freno (bornes en corto)
+
+        self.so.Balance_Step(ctypes.byref(self.meas), ctypes.c_float(dt), ctypes.byref(self.cmd))
+        duty = np.array([round(self.cmd.duty[0]), round(self.cmd.duty[1])], float)   # iround16
+        # Motor_SetSpeed(pin) -> sentido de avance de cada rueda en la simulacion
+        out.wheel_volts[:] = [self.fwd[0] * duty[0], self.fwd[1] * duty[1]]
+        out.wheel_volts *= self.motor.v_rail / 1000.0
+        out.hip_q_des[:] = [self.cmd.hip_rad[0], -self.cmd.hip_rad[1]]
+        out.hip_kp[:], out.hip_kd[:], out.hip_tmax = self.hip_kp, self.hip_kd, self.hip_tmax
+        out.info = (f"tilt {np.degrees(self.meas.tilt_err_rad):5.1f} deg  v_cmd {self.cmd.v_cmd:5.1f} rad/s"
+                    f"  duty {duty[0]:5.0f} {duty[1]:5.0f}")
+        return out

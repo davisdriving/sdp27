@@ -218,6 +218,12 @@ def run_record(robot, tour, camera, fps=30, w=1280, h=720, tmax=120):
                 pw = robot.power
                 status = (f"bateria {pw.batt.v:4.1f} V  {pw.batt.i:4.2f} A   fusible {100 * pw.fuse.theta:3.0f} %"
                           if pw.on else robot.power_state())
+                gt, gn, gv = ganancias(robot)
+                caja = [w - 470, 60, w - 10, 60 + 26 * (len(gn) + 1) + 14]
+                dr.rectangle(caja, fill=(255, 255, 255))
+                dr.text((caja[0] + 10, caja[1] + 5), gt[:32], fill=(20, 20, 20), font=font)
+                for i, (n, v) in enumerate(zip(gn, gv)):
+                    dr.text((caja[0] + 10, caja[1] + 31 + 26 * i), f"{n:<10s} {v}", fill=(60, 60, 60), font=font)
                 dr.rectangle([0, h - 44, w, h], fill=(255, 255, 255))
                 dr.text((20, h - 40), status, fill=(200, 30, 30) if not pw.on else (60, 60, 60), font=font)
                 img = np.asarray(im)
@@ -289,12 +295,17 @@ def run_passive(robot, tour):
                     st = robot.st
                     phase = (tour.phase + "\n") if tour is not None else ""
                     pw = robot.power
-                    viewer.set_texts((mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_TOPLEFT,
-                                      phase + "tilt\nspeed\nbattery\nfuse\nreal time",
-                                      ("\n" if phase else "") +
-                                      f"{np.degrees(st.pitch):+.1f} deg\n{st.v:+.2f} m/s\n"
-                                      f"{pw.batt.v:4.1f} V {pw.batt.i:4.2f} A\n"
-                                      f"{(str(round(100 * pw.fuse.theta)) + ' %') if pw.on else robot.power_state()}\nx{rtf:.2f}"))
+                    gt, gn, gv = ganancias(robot)
+                    viewer.set_texts([
+                        (mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_TOPLEFT,
+                         phase + "tilt\nspeed\nbattery\nfuse\nreal time",
+                         ("\n" if phase else "") +
+                         f"{np.degrees(st.pitch):+.1f} deg\n{st.v:+.2f} m/s\n"
+                         f"{pw.batt.v:4.1f} V {pw.batt.i:4.2f} A\n"
+                         f"{(str(round(100 * pw.fuse.theta)) + ' %') if pw.on else robot.power_state()}\nx{rtf:.2f}"),
+                        (mujoco.mjtFontScale.mjFONTSCALE_150, mujoco.mjtGridPos.mjGRID_TOPRIGHT,
+                         gt + "\n" + "\n".join(gn), "\n" + "\n".join(gv)),
+                    ])
                 except Exception:
                     hud_ok = False
             viewer.sync()
@@ -381,11 +392,28 @@ def run_check(cfg):
     print("Modelo OK. El resultado de arriba es lo que predice la simulacion para su firmware.")
 
 
+def ganancias(robot):
+    """(titulo, nombres, valores) de las ganancias que esta usando el controlador del robot."""
+    D = getattr(robot.ctrl, "D", None)
+    if D is not None:                                    # firmware en C: los #define compilados
+        fdir = robot.cfg_nom.get("firmware_dir") or "repo (GitHub)"
+        keys = ("BAL_KP", "BAL_KI", "BAL_KD", "WHEEL_KP", "WHEEL_KI", "BAL_VEL_K", "BAL_POS_K")
+        nombres = [k for k in keys if k in D]
+        valores = [D[k].rstrip("fF") for k in nombres]
+        return f"balance.h: {fdir}", nombres, valores
+    c = robot.cfg_nom
+    pares = (("BAL_KP", "team_bal_kp"), ("BAL_KI", "team_bal_ki"), ("BAL_KD", "team_bal_kd"),
+             ("WHEEL_KP", "team_wheel_kp"), ("WHEEL_KI", "team_wheel_ki"),
+             ("BAL_VEL_K", "team_vel_k"), ("BAL_POS_K", "team_pos_k"))
+    return "controllers.py (Python)", [a for a, _ in pares], [f"{c.get(b, 0)}" for _, b in pares]
+
+
 # ======================================================================
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--tour", action="store_true")
     ap.add_argument("--record", action="store_true")
+    ap.add_argument("--segundos", type=float, default=20.0, help="duracion del video con --record sin --tour")
     ap.add_argument("--simple", action="store_true")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--camara", default="perspectiva")
@@ -419,10 +447,15 @@ def main():
         robot.scenario_name = args.escenario
         print(f"Escenario: {args.escenario} - {scen['desc']}")
     mtot = float(robot.m.body_mass[robot.robot_bodies].sum())
+    gt, gn, gv = ganancias(robot)
+    print("Ganancias (" + gt + "): " + ", ".join(f"{n} {v}" for n, v in zip(gn, gv)))
     print(f"Controlador: {robot.ctrl.name}.  Masa total {mtot:.2f} kg.  "
           f"Sensores {'realistas' if cfg['sensores_realistas'] else 'ideales'}.  Fusible {cfg['fusible_A']} A.")
     if args.record:
-        return run_record(robot, Tour(robot), args.camara)
+        t = Tour(robot)
+        if not args.tour:                     # --record solo: equilibrio sin empujones
+            t.steps = [(args.segundos, "Balancing in place (no pushes)", None), (0.5, "Done", None)]
+        return run_record(robot, t, args.camara)
     if args.simple:
         return run_simple(robot, scen)
     run_passive(robot, Tour(robot) if args.tour else None)

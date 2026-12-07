@@ -291,9 +291,12 @@ def build(cfg, out_path=None, with_scene=True):
                               cyl_inertia_y(cfg["masa_motor_cadera"], 0.039, 0.040)))
     bat_pos = np.array([cfg["bateria_x"], cfg["bateria_y"], cfg["bateria_z"]])
     ele_pos = np.array([cfg["electronica_x"], cfg["electronica_y"], cfg["electronica_z"]])
-    chassis_items.append((cfg["masa_bateria"], bat_pos, box_inertia(cfg["masa_bateria"], cfg["bateria_tamano"])))
+    if cfg.get("bateria_a_bordo", True):
+        chassis_items.append((cfg["masa_bateria"], bat_pos, box_inertia(cfg["masa_bateria"], cfg["bateria_tamano"])))
     chassis_items.append((cfg["masa_electronica"], ele_pos, box_inertia(cfg["masa_electronica"], cfg["electronica_tamano"])))
     chassis_inertial = inertial_xml(*composite(chassis_items))
+    bat_geom = (f'<geom name="bateria" type="box" pos="{fmt(bat_pos)}" size="{fmt(np.array(cfg["bateria_tamano"]) / 2)}" '
+                f'rgba="0.2 0.35 0.8 1" class="visual_box"/>') if cfg.get("bateria_a_bordo", True) else ""
 
     # --- piezas de la pierna: tabla del equipo + 40 g de tornilleria por pierna
     tq = cfg["masa_tornilleria"] / 0.150      # reparto de la tornilleria: 70 g chasis, 40 g por pierna
@@ -410,7 +413,7 @@ def build(cfg, out_path=None, with_scene=True):
       {plate_geoms}
       <geom type="cylinder" pos="0 {ym:.4f} {hz}" quat="0.7071068 0.7071068 0 0" size="0.039 0.020" class="visual_dark"/>
       <geom type="cylinder" pos="0 {-ym:.4f} {hz}" quat="0.7071068 0.7071068 0 0" size="0.039 0.020" class="visual_dark"/>
-      <geom name="bateria" type="box" pos="{fmt(bat_pos)}" size="{fmt(np.array(cfg['bateria_tamano'])/2)}" rgba="0.2 0.35 0.8 1" class="visual_box"/>
+      {bat_geom}
       <geom name="electronica" type="box" pos="{fmt(ele_pos)}" size="{fmt(np.array(cfg['electronica_tamano'])/2)}" rgba="0.1 0.55 0.25 1" class="visual_box"/>
       <geom name="chasis_col" type="box" pos="0 0 0.071" size="0.122 0.130 0.079" class="collision"/>
       <site name="imu" pos="{fmt(imu)}" size="0.008" rgba="1 0 0 1"/>
