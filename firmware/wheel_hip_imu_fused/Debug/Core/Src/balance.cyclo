@@ -1,6 +1,8 @@
-../Core/Src/balance.c:12:14:clampf	3
-../Core/Src/balance.c:19:6:Balance_Reset	1
-../Core/Src/balance.c:32:6:Balance_HipBase	1
-../Core/Src/balance.c:40:6:Balance_ReleaseWheels	1
-../Core/Src/balance.c:50:14:wheel_pi	5
-../Core/Src/balance.c:66:6:Balance_Step	9
+../Core/Src/balance.c:16:14:clampf	3
+../Core/Src/balance.c:23:6:Balance_Reset	1
+../Core/Src/balance.c:36:6:Balance_HipBase	1
+../Core/Src/balance.c:44:6:Balance_ReleaseWheels	1
+../Core/Src/balance.c:55:6:Balance_SetGains	2
+../Core/Src/balance.c:65:6:Balance_GetGains	1
+../Core/Src/balance.c:74:14:wheel_pi	5
+../Core/Src/balance.c:90:6:Balance_Step	10
