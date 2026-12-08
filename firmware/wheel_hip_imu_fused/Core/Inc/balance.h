@@ -58,9 +58,9 @@
  * p=, i=, d= over USB change them live (see main.c, service_serial).
  * KP/KD are high so a few degrees, or a quick pitch rate, commands a
  * large wheel speed before the body has fallen far. */
-#define BAL_KP          0.0f
-#define BAL_KI          0.0f
-#define BAL_KD          0.0f
+#define BAL_KP          120.0f
+#define BAL_KI          200.0f
+#define BAL_KD          0.4f
 #define BAL_V_MAX       20.0f
 
 /* Wheel speed error (rad/s) to PWM per-mille. */

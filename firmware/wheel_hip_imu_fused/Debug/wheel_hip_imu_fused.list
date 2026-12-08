@@ -9,43 +9,43 @@ Idx Name          Size      VMA       LMA       File off  Algn
                   CONTENTS, ALLOC, LOAD, READONLY, CODE
   2 .rodata       00000818  08011168  08011168  00012168  2**3
                   CONTENTS, ALLOC, LOAD, READONLY, DATA
-  3 .ARM.extab    00000000  08011980  08011980  00013354  2**0
+  3 .ARM.extab    00000000  08011980  08011980  00013360  2**0
                   CONTENTS, READONLY
   4 .ARM          00000008  08011980  08011980  00012980  2**2
                   CONTENTS, ALLOC, LOAD, READONLY, DATA
-  5 .preinit_array 00000000  08011988  08011988  00013354  2**0
+  5 .preinit_array 00000000  08011988  08011988  00013360  2**0
                   CONTENTS, ALLOC, LOAD, DATA
   6 .init_array   00000004  08011988  08011988  00012988  2**2
                   CONTENTS, ALLOC, LOAD, READONLY, DATA
   7 .fini_array   00000004  0801198c  0801198c  0001298c  2**2
                   CONTENTS, ALLOC, LOAD, READONLY, DATA
-  8 .data         00000354  20000000  08011990  00013000  2**2
+  8 .data         00000360  20000000  08011990  00013000  2**2
                   CONTENTS, ALLOC, LOAD, DATA
-  9 .bss          00001c68  20000354  08011ce4  00013354  2**2
+  9 .bss          00001c5c  20000360  08011cf0  00013360  2**2
                   ALLOC
- 10 ._user_heap_stack 00000a04  20001fbc  08011ce4  00013fbc  2**0
+ 10 ._user_heap_stack 00000a04  20001fbc  08011cf0  00013fbc  2**0
                   ALLOC
- 11 .ARM.attributes 00000030  00000000  00000000  00013354  2**0
+ 11 .ARM.attributes 00000030  00000000  00000000  00013360  2**0
                   CONTENTS, READONLY
- 12 .debug_info   0001d2cf  00000000  00000000  00013384  2**0
+ 12 .debug_info   0001d2cf  00000000  00000000  00013390  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 13 .debug_abbrev 00004694  00000000  00000000  00030653  2**0
+ 13 .debug_abbrev 00004694  00000000  00000000  0003065f  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 14 .debug_aranges 00001a38  00000000  00000000  00034ce8  2**3
+ 14 .debug_aranges 00001a38  00000000  00000000  00034cf8  2**3
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 15 .debug_rnglists 0000140b  00000000  00000000  00036720  2**0
+ 15 .debug_rnglists 0000140b  00000000  00000000  00036730  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 16 .debug_macro  00023165  00000000  00000000  00037b2b  2**0
+ 16 .debug_macro  00023165  00000000  00000000  00037b3b  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 17 .debug_line   0001ef36  00000000  00000000  0005ac90  2**0
+ 17 .debug_line   0001ef36  00000000  00000000  0005aca0  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 18 .debug_str    000cf866  00000000  00000000  00079bc6  2**0
+ 18 .debug_str    000cf86a  00000000  00000000  00079bd6  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 19 .comment      00000043  00000000  00000000  0014942c  2**0
+ 19 .comment      00000043  00000000  00000000  00149440  2**0
                   CONTENTS, READONLY
- 20 .debug_frame  00007ccc  00000000  00000000  00149470  2**2
+ 20 .debug_frame  00007ccc  00000000  00000000  00149484  2**2
                   CONTENTS, READONLY, DEBUGGING, OCTETS
- 21 .debug_line_str 00000087  00000000  00000000  0015113c  2**0
+ 21 .debug_line_str 00000087  00000000  00000000  00151150  2**0
                   CONTENTS, READONLY, DEBUGGING, OCTETS
 
 Disassembly of section .text:
@@ -62,7 +62,7 @@ Disassembly of section .text:
  80001f2:	2301      	movs	r3, #1
  80001f4:	7023      	strb	r3, [r4, #0]
  80001f6:	bd10      	pop	{r4, pc}
- 80001f8:	20000354 	.word	0x20000354
+ 80001f8:	20000360 	.word	0x20000360
  80001fc:	00000000 	.word	0x00000000
  8000200:	0801114c 	.word	0x0801114c
 
@@ -75,7 +75,7 @@ Disassembly of section .text:
  800020e:	f3af 8000 	nop.w
  8000212:	bd08      	pop	{r3, pc}
  8000214:	00000000 	.word	0x00000000
- 8000218:	20000358 	.word	0x20000358
+ 8000218:	20000364 	.word	0x20000364
  800021c:	0801114c 	.word	0x0801114c
 
 08000220 <memchr>:
@@ -1117,13 +1117,13 @@ void Balance_Reset(const float rest_rad[2])
  8000dbe:	bd80      	pop	{r7, pc}
  8000dc0:	41490fdb 	.word	0x41490fdb
  8000dc4:	c1490fdb 	.word	0xc1490fdb
- 8000dc8:	20000370 	.word	0x20000370
+ 8000dc8:	2000037c 	.word	0x2000037c
  8000dcc:	00000000 	.word	0x00000000
- 8000dd0:	20000378 	.word	0x20000378
- 8000dd4:	2000037c 	.word	0x2000037c
- 8000dd8:	20000380 	.word	0x20000380
- 8000ddc:	20000388 	.word	0x20000388
- 8000de0:	2000038c 	.word	0x2000038c
+ 8000dd0:	20000384 	.word	0x20000384
+ 8000dd4:	20000388 	.word	0x20000388
+ 8000dd8:	2000038c 	.word	0x2000038c
+ 8000ddc:	20000394 	.word	0x20000394
+ 8000de0:	20000398 	.word	0x20000398
 
 08000de4 <Balance_HipBase>:
 
@@ -1151,7 +1151,7 @@ void Balance_HipBase(float hip_rad[2])
  8000e04:	f85d 7b04 	ldr.w	r7, [sp], #4
  8000e08:	4770      	bx	lr
  8000e0a:	bf00      	nop
- 8000e0c:	20000370 	.word	0x20000370
+ 8000e0c:	2000037c 	.word	0x2000037c
 
 08000e10 <Balance_ReleaseWheels>:
 
@@ -1186,11 +1186,11 @@ void Balance_ReleaseWheels(void)
  8000e3c:	46bd      	mov	sp, r7
  8000e3e:	f85d 7b04 	ldr.w	r7, [sp], #4
  8000e42:	4770      	bx	lr
- 8000e44:	20000378 	.word	0x20000378
- 8000e48:	2000037c 	.word	0x2000037c
- 8000e4c:	20000388 	.word	0x20000388
- 8000e50:	2000038c 	.word	0x2000038c
- 8000e54:	20000390 	.word	0x20000390
+ 8000e44:	20000384 	.word	0x20000384
+ 8000e48:	20000388 	.word	0x20000388
+ 8000e4c:	20000394 	.word	0x20000394
+ 8000e50:	20000398 	.word	0x20000398
+ 8000e54:	2000039c 	.word	0x2000039c
 
 08000e58 <Balance_SetGains>:
 
@@ -1234,10 +1234,10 @@ void Balance_SetGains(float kp, float ki, float kd)
  8000e9c:	46bd      	mov	sp, r7
  8000e9e:	f85d 7b04 	ldr.w	r7, [sp], #4
  8000ea2:	4770      	bx	lr
- 8000ea4:	20000398 	.word	0x20000398
- 8000ea8:	20000378 	.word	0x20000378
- 8000eac:	20000394 	.word	0x20000394
- 8000eb0:	2000039c 	.word	0x2000039c
+ 8000ea4:	20000004 	.word	0x20000004
+ 8000ea8:	20000384 	.word	0x20000384
+ 8000eac:	20000000 	.word	0x20000000
+ 8000eb0:	20000008 	.word	0x20000008
 
 08000eb4 <Balance_GetGains>:
 
@@ -1270,9 +1270,9 @@ void Balance_GetGains(float *kp, float *ki, float *kd)
  8000edc:	46bd      	mov	sp, r7
  8000ede:	f85d 7b04 	ldr.w	r7, [sp], #4
  8000ee2:	4770      	bx	lr
- 8000ee4:	20000394 	.word	0x20000394
- 8000ee8:	20000398 	.word	0x20000398
- 8000eec:	2000039c 	.word	0x2000039c
+ 8000ee4:	20000000 	.word	0x20000000
+ 8000ee8:	20000004 	.word	0x20000004
+ 8000eec:	20000008 	.word	0x20000008
 
 08000ef0 <wheel_pi>:
 
@@ -1670,18 +1670,18 @@ void Balance_Step(const BalanceMeas *meas, float dt, BalanceCmd *cmd)
  80012f0:	3a83126f 	.word	0x3a83126f
  80012f4:	3d4ccccd 	.word	0x3d4ccccd
  80012f8:	3d4ccccd 	.word	0x3d4ccccd
- 80012fc:	2000038c 	.word	0x2000038c
- 8001300:	20000380 	.word	0x20000380
- 8001304:	20000388 	.word	0x20000388
+ 80012fc:	20000398 	.word	0x20000398
+ 8001300:	2000038c 	.word	0x2000038c
+ 8001304:	20000394 	.word	0x20000394
  8001308:	3e19999a 	.word	0x3e19999a
- 800130c:	20000394 	.word	0x20000394
- 8001310:	20000398 	.word	0x20000398
- 8001314:	20000378 	.word	0x20000378
- 8001318:	2000039c 	.word	0x2000039c
- 800131c:	2000037c 	.word	0x2000037c
+ 800130c:	20000000 	.word	0x20000000
+ 8001310:	20000004 	.word	0x20000004
+ 8001314:	20000384 	.word	0x20000384
+ 8001318:	20000008 	.word	0x20000008
+ 800131c:	20000388 	.word	0x20000388
  8001320:	00000000 	.word	0x00000000
  8001324:	80000000 	.word	0x80000000
- 8001328:	20000370 	.word	0x20000370
+ 8001328:	2000037c 	.word	0x2000037c
  800132c:	41490fdb 	.word	0x41490fdb
  8001330:	c1490fdb 	.word	0xc1490fdb
 
@@ -2637,7 +2637,7 @@ static void run_command(void)
  8001a10:	20000824 	.word	0x20000824
  8001a14:	2000080e 	.word	0x2000080e
  8001a18:	3c8efa35 	.word	0x3c8efa35
- 8001a1c:	20000004 	.word	0x20000004
+ 8001a1c:	20000010 	.word	0x20000010
 
 08001a20 <service_serial>:
 
@@ -2897,7 +2897,7 @@ static void print_ack(void)
  8001bf4:	20000826 	.word	0x20000826
  8001bf8:	08011194 	.word	0x08011194
  8001bfc:	08011198 	.word	0x08011198
- 8001c00:	20000004 	.word	0x20000004
+ 8001c00:	20000010 	.word	0x20000010
  8001c04:	42652ee1 	.word	0x42652ee1
  8001c08:	080111c0 	.word	0x080111c0
  8001c0c:	200008a8 	.word	0x200008a8
@@ -3156,7 +3156,7 @@ static void enter_fault(const char *why)
  8001e18:	bd80      	pop	{r7, pc}
  8001e1a:	bf00      	nop
  8001e1c:	200007f4 	.word	0x200007f4
- 8001e20:	20000000 	.word	0x20000000
+ 8001e20:	2000000c 	.word	0x2000000c
  8001e24:	20000628 	.word	0x20000628
 
 08001e28 <flush_rx>:
@@ -4326,7 +4326,7 @@ static void print_run(const BalanceMeas *meas, const BalanceCmd *cmd,
  800275c:	08011274 	.word	0x08011274
  8002760:	20000800 	.word	0x20000800
  8002764:	20000808 	.word	0x20000808
- 8002768:	20000004 	.word	0x20000004
+ 8002768:	20000010 	.word	0x20000010
  800276c:	00000000 	.word	0x00000000
  8002770:	20000874 	.word	0x20000874
  8002774:	20000878 	.word	0x20000878
@@ -4709,7 +4709,7 @@ static void run_once(void)
  8002a4c:	3d4ccccd 	.word	0x3d4ccccd
  8002a50:	20000800 	.word	0x20000800
  8002a54:	20000808 	.word	0x20000808
- 8002a58:	20000004 	.word	0x20000004
+ 8002a58:	20000010 	.word	0x20000010
  8002a5c:	20000804 	.word	0x20000804
  8002a60:	20000828 	.word	0x20000828
  8002a64:	080112e4 	.word	0x080112e4
@@ -5010,7 +5010,7 @@ static void print_idle(void)
  8002ce4:	20000834 	.word	0x20000834
  8002ce8:	20000838 	.word	0x20000838
  8002cec:	200007f4 	.word	0x200007f4
- 8002cf0:	20000000 	.word	0x20000000
+ 8002cf0:	2000000c 	.word	0x2000000c
  8002cf4:	20000874 	.word	0x20000874
  8002cf8:	20000878 	.word	0x20000878
  8002cfc:	08011328 	.word	0x08011328
@@ -8883,11 +8883,11 @@ LoopForever:
   ldr r0, =_sdata
  800446c:	20000000 	.word	0x20000000
   ldr r1, =_edata
- 8004470:	20000354 	.word	0x20000354
+ 8004470:	20000360 	.word	0x20000360
   ldr r2, =_sidata
  8004474:	08011990 	.word	0x08011990
   ldr r2, =_sbss
- 8004478:	20000354 	.word	0x20000354
+ 8004478:	20000360 	.word	0x20000360
   ldr r4, =_ebss
  800447c:	20001fbc 	.word	0x20001fbc
 
@@ -9037,9 +9037,9 @@ __weak HAL_StatusTypeDef HAL_InitTick(uint32_t TickPriority)
  8004516:	3710      	adds	r7, #16
  8004518:	46bd      	mov	sp, r7
  800451a:	bd80      	pop	{r7, pc}
- 800451c:	20000010 	.word	0x20000010
- 8004520:	20000008 	.word	0x20000008
- 8004524:	2000000c 	.word	0x2000000c
+ 800451c:	2000001c 	.word	0x2000001c
+ 8004520:	20000014 	.word	0x20000014
+ 8004524:	20000018 	.word	0x20000018
 
 08004528 <HAL_IncTick>:
   * @note This function is declared as __weak to be overwritten in case of other
@@ -9064,7 +9064,7 @@ __weak void HAL_IncTick(void)
  800453e:	f85d 7b04 	ldr.w	r7, [sp], #4
  8004542:	4770      	bx	lr
  8004544:	20000c18 	.word	0x20000c18
- 8004548:	20000010 	.word	0x20000010
+ 8004548:	2000001c 	.word	0x2000001c
 
 0800454c <HAL_GetTick>:
   * @note This function is declared as __weak to be overwritten in case of other
@@ -9135,7 +9135,7 @@ __weak void HAL_Delay(uint32_t Delay)
  800459e:	3710      	adds	r7, #16
  80045a0:	46bd      	mov	sp, r7
  80045a2:	bd80      	pop	{r7, pc}
- 80045a4:	20000010 	.word	0x20000010
+ 80045a4:	2000001c 	.word	0x2000001c
 
 080045a8 <__NVIC_SetPriorityGrouping>:
            In case of a conflict between priority grouping and available
@@ -15736,7 +15736,7 @@ HAL_StatusTypeDef HAL_PWREx_ControlVoltageScaling(uint32_t VoltageScaling)
  8006f0a:	f85d 7b04 	ldr.w	r7, [sp], #4
  8006f0e:	4770      	bx	lr
  8006f10:	40007000 	.word	0x40007000
- 8006f14:	20000008 	.word	0x20000008
+ 8006f14:	20000014 	.word	0x20000014
  8006f18:	431bde83 	.word	0x431bde83
 
 08006f1c <HAL_PWREx_DisableUCPDDeadBattery>:
@@ -16220,7 +16220,7 @@ HAL_StatusTypeDef HAL_RCC_OscConfig(const RCC_OscInitTypeDef  *RCC_OscInitStruct
  80071b4:	e1ca      	b.n	800754c <HAL_RCC_OscConfig+0x610>
  80071b6:	bf00      	nop
  80071b8:	40021000 	.word	0x40021000
- 80071bc:	2000000c 	.word	0x2000000c
+ 80071bc:	20000018 	.word	0x20000018
       while(READ_BIT(RCC->CSR, RCC_CSR_LSIRDY) != 0U)
  80071c0:	4b8c      	ldr	r3, [pc, #560]	@ (80073f4 <HAL_RCC_OscConfig+0x4b8>)
  80071c2:	f8d3 3094 	ldr.w	r3, [r3, #148]	@ 0x94
@@ -17273,8 +17273,8 @@ HAL_StatusTypeDef HAL_RCC_ClockConfig(const RCC_ClkInitTypeDef  *RCC_ClkInitStru
  80077c4:	40021000 	.word	0x40021000
  80077c8:	04c4b400 	.word	0x04c4b400
  80077cc:	08011564 	.word	0x08011564
- 80077d0:	20000008 	.word	0x20000008
- 80077d4:	2000000c 	.word	0x2000000c
+ 80077d0:	20000014 	.word	0x20000014
+ 80077d4:	20000018 	.word	0x20000018
 
 080077d8 <HAL_RCC_GetSysClockFreq>:
   *
@@ -19441,7 +19441,7 @@ static HAL_StatusTypeDef SPI_WaitFlagStateUntilTimeout(SPI_HandleTypeDef *hspi, 
  8008426:	3720      	adds	r7, #32
  8008428:	46bd      	mov	sp, r7
  800842a:	bd80      	pop	{r7, pc}
- 800842c:	20000008 	.word	0x20000008
+ 800842c:	20000014 	.word	0x20000014
 
 08008430 <SPI_WaitFifoStateUntilTimeout>:
   * @param  Tickstart tick start value
@@ -19653,7 +19653,7 @@ static HAL_StatusTypeDef SPI_WaitFifoStateUntilTimeout(SPI_HandleTypeDef *hspi, 
  8008552:	3728      	adds	r7, #40	@ 0x28
  8008554:	46bd      	mov	sp, r7
  8008556:	bd80      	pop	{r7, pc}
- 8008558:	20000008 	.word	0x20000008
+ 8008558:	20000014 	.word	0x20000014
 
 0800855c <SPI_EndRxTxTransaction>:
   * @param  Timeout Timeout duration
@@ -27863,7 +27863,7 @@ static uint8_t *USBD_CDC_GetFSCfgDesc(uint16_t *length)
  800bcd0:	46bd      	mov	sp, r7
  800bcd2:	f85d 7b04 	ldr.w	r7, [sp], #4
  800bcd6:	4770      	bx	lr
- 800bcd8:	2000009c 	.word	0x2000009c
+ 800bcd8:	200000a8 	.word	0x200000a8
 
 0800bcdc <USBD_CDC_GetHSCfgDesc>:
   * @param  speed : current device speed
@@ -27889,7 +27889,7 @@ static uint8_t *USBD_CDC_GetHSCfgDesc(uint16_t *length)
  800bcf0:	46bd      	mov	sp, r7
  800bcf2:	f85d 7b04 	ldr.w	r7, [sp], #4
  800bcf6:	4770      	bx	lr
- 800bcf8:	20000058 	.word	0x20000058
+ 800bcf8:	20000064 	.word	0x20000064
 
 0800bcfc <USBD_CDC_GetOtherSpeedCfgDesc>:
   * @param  speed : current device speed
@@ -27915,7 +27915,7 @@ static uint8_t *USBD_CDC_GetOtherSpeedCfgDesc(uint16_t *length)
  800bd10:	46bd      	mov	sp, r7
  800bd12:	f85d 7b04 	ldr.w	r7, [sp], #4
  800bd16:	4770      	bx	lr
- 800bd18:	200000e0 	.word	0x200000e0
+ 800bd18:	200000ec 	.word	0x200000ec
 
 0800bd1c <USBD_CDC_GetDeviceQualifierDescriptor>:
   *         return Device Qualifier descriptor
@@ -27941,7 +27941,7 @@ uint8_t *USBD_CDC_GetDeviceQualifierDescriptor(uint16_t *length)
  800bd30:	46bd      	mov	sp, r7
  800bd32:	f85d 7b04 	ldr.w	r7, [sp], #4
  800bd36:	4770      	bx	lr
- 800bd38:	20000014 	.word	0x20000014
+ 800bd38:	20000020 	.word	0x20000020
 
 0800bd3c <USBD_CDC_RegisterInterface>:
   * @param  fops: CD  Interface callback
@@ -31641,10 +31641,10 @@ void MX_USB_Device_Init(void)
 }
  800d118:	bf00      	nop
  800d11a:	bd80      	pop	{r7, pc}
- 800d11c:	20000138 	.word	0x20000138
+ 800d11c:	20000144 	.word	0x20000144
  800d120:	20000c20 	.word	0x20000c20
- 800d124:	20000020 	.word	0x20000020
- 800d128:	20000124 	.word	0x20000124
+ 800d124:	2000002c 	.word	0x2000002c
+ 800d128:	20000130 	.word	0x20000130
 
 0800d12c <CDC_Init_FS>:
 /**
@@ -32018,7 +32018,7 @@ uint8_t * USBD_CDC_DeviceDescriptor(USBD_SpeedTypeDef speed, uint16_t *length)
  800d384:	46bd      	mov	sp, r7
  800d386:	f85d 7b04 	ldr.w	r7, [sp], #4
  800d38a:	4770      	bx	lr
- 800d38c:	20000158 	.word	0x20000158
+ 800d38c:	20000164 	.word	0x20000164
 
 0800d390 <USBD_CDC_LangIDStrDescriptor>:
   * @param  speed : Current device speed
@@ -32046,7 +32046,7 @@ uint8_t * USBD_CDC_LangIDStrDescriptor(USBD_SpeedTypeDef speed, uint16_t *length
  800d3a8:	46bd      	mov	sp, r7
  800d3aa:	f85d 7b04 	ldr.w	r7, [sp], #4
  800d3ae:	4770      	bx	lr
- 800d3b0:	2000016c 	.word	0x2000016c
+ 800d3b0:	20000178 	.word	0x20000178
 
 0800d3b4 <USBD_CDC_ProductStrDescriptor>:
   * @param  speed : Current device speed
@@ -32156,7 +32156,7 @@ uint8_t * USBD_CDC_SerialStrDescriptor(USBD_SpeedTypeDef speed, uint16_t *length
  800d432:	3708      	adds	r7, #8
  800d434:	46bd      	mov	sp, r7
  800d436:	bd80      	pop	{r7, pc}
- 800d438:	20000170 	.word	0x20000170
+ 800d438:	2000017c 	.word	0x2000017c
 
 0800d43c <USBD_CDC_ConfigStrDescriptor>:
   * @param  speed : Current device speed
@@ -32304,8 +32304,8 @@ static void Get_SerialNum(void)
  800d4f8:	1fff7590 	.word	0x1fff7590
  800d4fc:	1fff7594 	.word	0x1fff7594
  800d500:	1fff7598 	.word	0x1fff7598
- 800d504:	20000172 	.word	0x20000172
- 800d508:	20000182 	.word	0x20000182
+ 800d504:	2000017e 	.word	0x2000017e
+ 800d508:	2000018e 	.word	0x2000018e
 
 0800d50c <IntToUnicode>:
   * @param  pbuf: pointer to the buffer
@@ -34781,12 +34781,12 @@ USBD_StatusTypeDef USBD_Get_USB_Status(HAL_StatusTypeDef hal_status)
  800e832:	2222      	movs	r2, #34	@ 0x22
  800e834:	601a      	str	r2, [r3, #0]
  800e836:	e7c4      	b.n	800e7c2 <strtof+0x3a>
- 800e838:	20000198 	.word	0x20000198
+ 800e838:	200001a4 	.word	0x200001a4
  800e83c:	080116e9 	.word	0x080116e9
  800e840:	7f7fffff 	.word	0x7f7fffff
  800e844:	7fefffff 	.word	0x7fefffff
  800e848:	7ff00000 	.word	0x7ff00000
- 800e84c:	20000304 	.word	0x20000304
+ 800e84c:	20000310 	.word	0x20000310
 
 0800e850 <std>:
  800e850:	2300      	movs	r3, #0
@@ -34838,9 +34838,9 @@ USBD_StatusTypeDef USBD_Get_USB_Status(HAL_StatusTypeDef hal_status)
  800e8c0:	4803      	ldr	r0, [pc, #12]	@ (800e8d0 <stdio_exit_handler+0x14>)
  800e8c2:	f000 b86b 	b.w	800e99c <_fwalk_sglue>
  800e8c6:	bf00      	nop
- 800e8c8:	2000018c 	.word	0x2000018c
+ 800e8c8:	20000198 	.word	0x20000198
  800e8cc:	08010519 	.word	0x08010519
- 800e8d0:	20000308 	.word	0x20000308
+ 800e8d0:	20000314 	.word	0x20000314
 
 0800e8d4 <cleanup_stdio>:
  800e8d4:	6841      	ldr	r1, [r0, #4]
@@ -34997,7 +34997,7 @@ USBD_StatusTypeDef USBD_Get_USB_Status(HAL_StatusTypeDef hal_status)
  800ea3a:	2200      	movs	r2, #0
  800ea3c:	701a      	strb	r2, [r3, #0]
  800ea3e:	e7d6      	b.n	800e9ee <sniprintf+0x16>
- 800ea40:	20000304 	.word	0x20000304
+ 800ea40:	20000310 	.word	0x20000310
 
 0800ea44 <__sread>:
  800ea44:	b510      	push	{r4, lr}
@@ -35160,7 +35160,7 @@ USBD_StatusTypeDef USBD_Get_USB_Status(HAL_StatusTypeDef hal_status)
  800eb8e:	6818      	ldr	r0, [r3, #0]
  800eb90:	4770      	bx	lr
  800eb92:	bf00      	nop
- 800eb94:	20000304 	.word	0x20000304
+ 800eb94:	20000310 	.word	0x20000310
 
 0800eb98 <__libc_init_array>:
  800eb98:	b570      	push	{r4, r5, r6, lr}
@@ -37946,7 +37946,7 @@ USBD_StatusTypeDef USBD_Get_USB_Status(HAL_StatusTypeDef hal_status)
  80105e2:	461c      	mov	r4, r3
  80105e4:	e7f3      	b.n	80105ce <__assert_func+0x12>
  80105e6:	bf00      	nop
- 80105e8:	20000304 	.word	0x20000304
+ 80105e8:	20000310 	.word	0x20000310
  80105ec:	080116ae 	.word	0x080116ae
  80105f0:	080116bb 	.word	0x080116bb
  80105f4:	080116e9 	.word	0x080116e9
@@ -37976,7 +37976,7 @@ USBD_StatusTypeDef USBD_Get_USB_Status(HAL_StatusTypeDef hal_status)
  8010624:	6818      	ldr	r0, [r3, #0]
  8010626:	f7fe bea5 	b.w	800f374 <_malloc_r>
  801062a:	bf00      	nop
- 801062c:	20000304 	.word	0x20000304
+ 801062c:	20000310 	.word	0x20000310
 
 08010630 <_realloc_r>:
  8010630:	e92d 41f0 	stmdb	sp!, {r4, r5, r6, r7, r8, lr}
@@ -38030,7 +38030,7 @@ USBD_StatusTypeDef USBD_Get_USB_Status(HAL_StatusTypeDef hal_status)
  80106a4:	f85d eb04 	ldr.w	lr, [sp], #4
  80106a8:	b003      	add	sp, #12
  80106aa:	4770      	bx	lr
- 80106ac:	20000304 	.word	0x20000304
+ 80106ac:	20000310 	.word	0x20000310
 
 080106b0 <abort>:
  80106b0:	b508      	push	{r3, lr}
@@ -38445,7 +38445,7 @@ USBD_StatusTypeDef USBD_Get_USB_Status(HAL_StatusTypeDef hal_status)
  8010a62:	2000      	movs	r0, #0
  8010a64:	e7f7      	b.n	8010a56 <__swsetup_r+0x92>
  8010a66:	bf00      	nop
- 8010a68:	20000304 	.word	0x20000304
+ 8010a68:	20000310 	.word	0x20000310
 
 08010a6c <_raise_r>:
  8010a6c:	291f      	cmp	r1, #31
@@ -38489,7 +38489,7 @@ USBD_StatusTypeDef USBD_Get_USB_Status(HAL_StatusTypeDef hal_status)
  8010ac0:	6818      	ldr	r0, [r3, #0]
  8010ac2:	f7ff bfd3 	b.w	8010a6c <_raise_r>
  8010ac6:	bf00      	nop
- 8010ac8:	20000304 	.word	0x20000304
+ 8010ac8:	20000310 	.word	0x20000310
 
 08010acc <_kill_r>:
  8010acc:	b538      	push	{r3, r4, r5, lr}

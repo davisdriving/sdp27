@@ -87,7 +87,7 @@ static float tilt_pitch;
 static float tilt_sel;
 static float rate_sel;
 static float upright_zero;
-static float setpoint_rad = -0.096;       /* s= command, added to the armed level */
+static float setpoint_rad = -0.08;       /* s= command, added to the armed level */
 static char cmd_line[24];
 static uint8_t cmd_len;
 static bool ack_pending;
