@@ -61,10 +61,12 @@ def main():
     ap.add_argument("--real", help="log del robot real (salida USB con WHEEL_TUNE 1)")
     ap.add_argument("--segundos", type=float, default=9.0)
     ap.add_argument("--altura_aire", type=float, default=0.10, help="cuanto se levanta el robot (m)")
+    ap.add_argument("--perfil", default="real", choices=["real", "propuesta"],
+                    help="real (el robot de hoy) o propuesta (las ruedas RS05 del v2 no usan esta prueba)")
     ap.add_argument("--set", action="append", default=[])
     args = ap.parse_args()
 
-    cfg = config_mod.apply_overrides(dict(config_mod.CONFIG), args.set)
+    cfg = config_mod.apply_overrides(config_mod.aplicar_perfil(dict(config_mod.CONFIG), args.perfil), args.set)
     if cfg.get("controlador") != "firmware_c":
         sys.exit("prueba_ruedas.py necesita controlador = 'firmware_c' (su balance.c compilado).")
     fd = dict(cfg.get("firmware_defines") or {})

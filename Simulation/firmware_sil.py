@@ -166,6 +166,15 @@ class MainC:
         self.hip_kp = num(self.D, "HIP_KP_NM_PER_RAD")       # command_hips(): ganancias MIT
         self.hip_kd = num(self.D, "HIP_KD_NM_S_PER_RAD")
         self.hip_tmax = num(self.D, "HIP_TORQUE_LIMIT_NM")
+        # Ruedas RobStride 05 (prototipo 2): solo con un firmware que tenga WHEEL_RS05 = 1
+        self.rs05 = config_mod.es_rs05(cfg)
+        fw_rs05 = "WHEEL_RS05" in self.D and int(num(self.D, "WHEEL_RS05")) == 1
+        if self.rs05 and not fw_rs05:
+            raise SystemExit("Este balance.c maneja el L298N, no ruedas RobStride 05 "
+                             "(usa --perfil v2 o firmware_dir=firmware_v2_propuesta).")
+        if fw_rs05 and not self.rs05:
+            raise SystemExit("Este balance.c es para ruedas RobStride 05: pon rueda_tipo=rs05 (--perfil v2).")
+        self.rs05_kd = num(self.D, "WHEEL_RS05_KD") if fw_rs05 else 0.0
         # setpoint: el de config.py (grados, marco de la simulacion) o el de main.c (s= del robot real)
         if cfg.get("setpoint_deg") is None and cfg.get("armado", "nivel") == "equilibrio":
             self.setpoint_real_deg = None        # armado en el equilibrio: el blanco es esa pose
@@ -186,6 +195,7 @@ class MainC:
         return {}
 
     def reset(self, hip_hold=None):
+        self.error_armado_extra = 0.0        # lo pone robot.reset() desde el escenario (error_armado_deg)
         self.upright_zero = None
         self.counts_prev = None
         self.fault = False
@@ -195,13 +205,14 @@ class MainC:
     # main.c: armado + Balance_Reset + Balance_ReleaseWheels
     def _arranque(self, st):
         c = self.cfg
+        # error_armado_deg (config o escenario): cuanto se equivoco quien lo sostuvo, + = hacia la cara
+        err0 = np.radians(c.get("error_armado_deg", 0.0) + self.error_armado_extra)
         if c.get("armado", "nivel") == "nivel":
-            # alguien lo sostuvo "nivelado" (a ojo): error_armado_deg = cuanto no estaba nivelado.
-            # Con armado "nivel" una IMU montada torcida (imu_desalineacion_grados) tambien
-            # actua como error de armado.
-            self.upright_zero = np.radians(c.get("error_armado_deg", 0.0))
+            # alguien lo sostuvo "nivelado" (a ojo). Con armado "nivel" una IMU montada torcida
+            # (imu_desalineacion_grados) tambien actua como error de armado.
+            self.upright_zero = err0
         else:
-            self.upright_zero = st.pitch     # lo sostuvieron justo en su punto de equilibrio
+            self.upright_zero = st.pitch + err0   # lo sostuvieron en su punto de equilibrio
         self.hip_hold = st.hip_q.copy() if self.hip_hold is None else self.hip_hold
         # marco del RobStride: motor 2 espejado. hip_base = rest -/+ HIP_STANCE_DEG
         fw = np.array([self.hip_hold[0], -self.hip_hold[1]])
@@ -248,12 +259,21 @@ class MainC:
             return out                         # 0 V en el motor = freno (bornes en corto)
 
         self.so.Balance_Step(ctypes.byref(self.meas), ctypes.c_float(dt), ctypes.byref(self.cmd))
+        out.hip_q_des[:] = [self.cmd.hip_rad[0], -self.cmd.hip_rad[1]]
+        out.hip_kp[:], out.hip_kd[:], out.hip_tmax = self.hip_kp, self.hip_kd, self.hip_tmax
+        if self.rs05:
+            # RS_Control(rueda, pos 0, vel = WHEEL_FWD*v_cmd, kp 0, kd WHEEL_RS05_KD, torque WHEEL_FWD*effort): en el marco
+            # de la simulacion las dos ruedas avanzan con el mismo signo.
+            out.wheel_mode, out.wheel_kd = "velocity", self.rs05_kd
+            out.wheel_vel_des[:] = self.cmd.v_cmd
+            out.tau_wheel_des[:] = self.cmd.effort        # N*m: el termino kp (angulo) de balance.c
+            out.info = (f"tilt {np.degrees(self.meas.tilt_err_rad):5.1f} deg  v_cmd {self.cmd.v_cmd:5.1f} rad/s"
+                        f"  v_meas {self.cmd.v_meas:5.1f}  (RS05)")
+            return out
         duty = np.array([round(self.cmd.duty[0]), round(self.cmd.duty[1])], float)   # iround16
         # Motor_SetSpeed(pin) -> sentido de avance de cada rueda en la simulacion
         out.wheel_volts[:] = [self.fwd[0] * duty[0], self.fwd[1] * duty[1]]
         out.wheel_volts *= self.motor.v_rail / 1000.0
-        out.hip_q_des[:] = [self.cmd.hip_rad[0], -self.cmd.hip_rad[1]]
-        out.hip_kp[:], out.hip_kd[:], out.hip_tmax = self.hip_kp, self.hip_kd, self.hip_tmax
         out.info = (f"tilt {np.degrees(self.meas.tilt_err_rad):5.1f} deg  v_cmd {self.cmd.v_cmd:5.1f} rad/s"
                     f"  v_meas {self.cmd.v_meas:5.1f}  duty {duty[0]:5.0f} {duty[1]:5.0f}")
         return out

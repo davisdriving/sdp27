@@ -7,7 +7,7 @@ evaluar.py - Prueba su firmware (balance.c) en todas las condiciones adversas y 
   python evaluar.py --set fusible_A=0                  # sin fusible, para ver si es el limite
   python evaluar.py --ideal                            # sensores perfectos
 
-Guarda resultados/evaluacion_equipo.csv y .md
+Guarda resultados/evaluacion_<perfil>.csv y .md (real, propuesta o v2)
 Nota: su firmware no maneja (no tiene comandos de velocidad): en todos los escenarios se
 evalua quedandose quieto.
 """
@@ -124,10 +124,13 @@ def main():
     ap.add_argument("--duracion", type=float, default=10.0)
     ap.add_argument("--procesos", type=int, default=None)
     ap.add_argument("--ideal", action="store_true", help="sensores perfectos")
+    ap.add_argument("--perfil", default="real", choices=list(config_mod.PERFILES),
+                    help="real (el robot de hoy), propuesta o v2 (prototipo 2)")
     ap.add_argument("--set", action="append", default=[])
     args = ap.parse_args()
 
-    cfg = config_mod.apply_overrides(dict(config_mod.CONFIG), args.set)
+    cfg = config_mod.apply_overrides(config_mod.aplicar_perfil(dict(config_mod.CONFIG), args.perfil), args.set)
+    print(f"Perfil: {args.perfil} = {config_mod.PERFILES_DESC[args.perfil]}")
     global RS05
     RS05 = config_mod.es_rs05(cfg)
     if RS05:
@@ -161,7 +164,7 @@ def main():
         print(f"Controlador: {NOMBRE[kind]}{' (ganancias de ' + args.ganancias + ')' if ganancias else ''}")
         imprimir(hdr, rows)
         print(f"\nEn pie en {tot[0]} de {tot[1]} episodios.")
-        guardar(hdr, rows, kind + sufijo, f"Evaluacion: {NOMBRE[kind]}")
+        guardar(hdr, rows, args.perfil + sufijo, f"Evaluacion ({args.perfil}): {NOMBRE[kind]}")
     print("Nota: su firmware no maneja: se queda quieto en todos los escenarios.")
 
 
