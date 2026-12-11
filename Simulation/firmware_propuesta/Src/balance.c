@@ -6,10 +6,10 @@ static float hip_base[2];
 static float pitch_i;
 static float wheel_i;
 static float speed_f[2];
+static float wheel_pos;    /* wheel A turn since the wheels were released (rad) */
 static float ramp_s;
 static bool speed_init;
 static float tune_t;
-static float wheel_pos;      /* PROPUESTA: giro acumulado de la rueda desde que se liberan (rad) */
 static float bal_kp = BAL_KP;
 static float bal_ki = BAL_KI;
 static float bal_kd = BAL_KD;
@@ -49,8 +49,8 @@ void Balance_ReleaseWheels(void)
   wheel_i = 0.0f;
   ramp_s = 0.0f;
   speed_init = false;
-  wheel_pos = 0.0f;
   tune_t = 0.0f;
+  wheel_pos = 0.0f;
 }
 
 /* Live gain change from the USB commands. The integrator is cleared when
@@ -120,15 +120,15 @@ void Balance_Step(const BalanceMeas *meas, float dt, BalanceCmd *cmd)
   err = meas->tilt_err_rad;
   rate = meas->tilt_rate;
 
-  /* PROPUESTA: velocidad y posicion del robot sobre el piso (m). Solo la rueda A,
-   * igual que el PI de rueda (el encoder B esta roto). */
+  /* Ground speed and distance (m) from wheel A, like the wheel PI (encoder B
+   * is broken). rate is added because the encoder turns with the body. */
   {
     float fwd_now = WHEEL_FWD_A * speed_f[0];
-    float v_suelo, x_suelo;
+    float v_ground, x_ground;
     wheel_pos += fwd_now * dt;
-    v_suelo = WHEEL_RADIUS_M * (fwd_now + rate);
-    x_suelo = WHEEL_RADIUS_M * (wheel_pos + err);
-    err += BAL_VEL_K * v_suelo + BAL_POS_K * x_suelo;
+    v_ground = WHEEL_RADIUS_M * (fwd_now + rate);
+    x_ground = WHEEL_RADIUS_M * (wheel_pos + err);
+    err += BAL_VEL_K * v_ground + BAL_POS_K * x_ground;
   }
   v = bal_kp * err + bal_ki * pitch_i + bal_kd * rate;
   v_sat = clampf(v, -BAL_V_MAX, BAL_V_MAX);

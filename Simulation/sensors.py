@@ -113,7 +113,13 @@ class SensorSuite:
         v_prev = angles_from(row_prev, self.Rg)[6]
         a_fwd = (v_fwd - v_prev) / 0.005
         na, ng = np.radians(c["imu_ruido_grados"]), np.radians(c["imu_ruido_gyro_dps"])
-        st.pitch = pitch + self.mis + na * rng.standard_normal() - c["imu_fuga_aceleracion"] * a_fwd / 9.81
+        # El acelerometro solo corrige el angulo del Game Rotation Vector despacio (el giroscopio
+        # manda en lo rapido): la fuga de aceleracion pasa por un filtro de imu_fuga_tau_s.
+        # Antes era instantanea: con ruedas fuertes (RS05) eso solo creaba una oscilacion falsa.
+        tau = c.get("imu_fuga_tau_s", 0.0)
+        k = dtc / (tau + dtc) if tau > 0 else 1.0
+        self.a_fuga = getattr(self, "a_fuga", 0.0) + k * (a_fwd - getattr(self, "a_fuga", 0.0))
+        st.pitch = pitch + self.mis + na * rng.standard_normal() - c["imu_fuga_aceleracion"] * self.a_fuga / 9.81
         st.roll = roll + na * rng.standard_normal()
         st.yaw = yaw + np.radians(c["imu_deriva_yaw_dps"]) * t
         st.pitch_rate = prate + self.gbias + ng * rng.standard_normal()

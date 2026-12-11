@@ -37,6 +37,13 @@ CONFIG = {
     # [ESTIMADO] NO estan en la tabla del equipo (su total de 3.287 kg no los incluye):
     "masa_motor_rueda": 0.152,       # CHR-GM37-520 ~152 g [DATASHEET] (el PDR pone 280 g motor+rueda, "generous")
     "masa_rueda": 0.055,             # rueda 80 x 35 mm con cubo, x2
+    "masa_caja_motor_rueda": 0.0,    # soporte aparte del motor de rueda, x2 (prototipo 1: es parte de la tibia)
+    # OJO: las masas de piezas impresas de arriba (placas, piernas, cajas) son volumen del CAD x
+    # 1.00 g/cm3: la densidad que pone SolidWorks cuando la pieza no tiene material. No son
+    # pesadas. El PLA solido es 1.24 g/cm3 y una pieza impresa con relleno suele quedar en
+    # 0.6-0.9. Con masa_total_medida (el robot pesado en una bascula) se corrigen todas juntas.
+    "prototipo": 1,                  # 1 = el robot que tienen (MDR); 2 = CAD/prototype2 (perfil v2)
+    "perfil": "real",                # lo pone --perfil (ver PERFILES al final)
     "masa_electronica": 0.240,       # [ESTIMADO] el PDR pone 400 g como cota "generous": PESAR
     #   (PCB + L298N + UNO Q + IMU + arnes (fusible, switch, XT60) + BMS
 
@@ -90,10 +97,22 @@ CONFIG = {
     # [DATASHEET ST L298] caida total tipica = VCEsat(H)+VCEsat(L): 2.55 V a 1 A, 3.7 V a 2 A
     "l298n_caida_base": 1.40,
     "l298n_caida_por_A": 1.15,
-    "l298n_corriente_max": 2.0,          # 0 = el L298N NO limita corriente (no tiene sensado en la
-                                         # placa). Hoja de datos: 2 A DC, 2.5 A repetitivo, 3 A pico:
-                                         # evaluar.py avisa si se pasa.
-    "pwm_frecuencia_Hz": 5000,           # TIM1: 170 MHz / 34000 [FIRMWARE main.c] (se usa el promedio)
+    "l298n_corriente_max": 0.0,          # 0 = el L298N NO limita corriente (no tiene sensado en la
+                                         # placa), igual que el real. Hoja de datos: 2 A DC, 2.5 A
+                                         # repetitivo, 3 A pico: evaluar.py avisa si se pasa.
+                                         # (Antes estaba en 2.0: recortaba la corriente, el real no.)
+    "pwm_frecuencia_Hz": 5000,           # TIM1: 170 MHz / 34000 [FIRMWARE main.c]
+    # Como llega el PWM al L298N. Su placa (motor.c): PWM en el pin EN y direccion en IN1/IN2.
+    #   "en_coast": en el tiempo apagado el puente se suelta y la corriente se descarga por los
+    #               diodos. Con el duty del mismo signo el motor NO frena. Es su placa.
+    #   "promedio": modelo anterior (voltaje promedio = duty x riel; frena con cualquier duty).
+    "pwm_modo": "en_coast",
+    # Inductancia del motor de rueda: decide cuanta corriente entra con cada pulso de PWM.
+    # [ESTIMADO: no esta en la hoja; motores 520 de 24 V ~1-5 mH]. Se calibra con el log real
+    # de WHEEL_TUNE: el duty que necesita la rueda en el aire para ir a 3 rad/s
+    # (prueba_ruedas.py --real): ~320 por mil = poca inductancia, ~600 = 3 mH o mas.
+    "rueda_inductancia_H": 0.003,
+    "l298n_caida_diodos": 1.6,           # [ESTIMADO] los dos diodos de rueda libre del modulo
     "encoder_cuentas_vuelta": 11 * 4 * 50,   # 2200 [FIRMWARE]
 
     # ==================================================================
@@ -158,11 +177,17 @@ CONFIG = {
     "imu_latencia_s": 0.0037,            # 3.7 ms a 200 Hz [DATASHEET BNO08X fig. 6-15]
     # [DATASHEET fig. 6-14] error estatico 1.5 deg, dinamico 2.5 deg, gyro 3.1 deg/s:
     # son cotas maximas, no ruido. El ruido de abajo no esta publicado: MEDIR (30 s quieto).
-    "imu_ruido_grados": 0.10,            # ruido del angulo
+    # El angulo del Game Rotation Vector es la integral del giroscopio (corregida lento con el
+    # acelerometro): es suave. Antes habia 0.10 deg de ruido BLANCO en cada muestra: con
+    # BAL_KP 120 x WHEEL_KP 680 eso solo hacia vibrar las ruedas en la simulacion (~140 por mil
+    # de ruido en el duty). 0.01 deg ~ resolucion del cuaternion Q14. VERIFICAR con el log
+    # real: desviacion estandar de "ang=" con el robot quieto en la mano.
+    "imu_ruido_grados": 0.01,            # ruido del angulo (blanco, por muestra)
     "imu_ruido_gyro_dps": 0.30,          # ruido del giroscopio (grados/s)
     "imu_sesgo_gyro_dps": 0.0,           # sesgo del giroscopio
     "imu_desalineacion_grados": 0.0,     # IMU montada torcida (pitch)
     "imu_fuga_aceleracion": 0.03,        # fraccion de la aceleracion que contamina el angulo
+    "imu_fuga_tau_s": 1.0,               # [ESTIMADO] que tan lento corrige el acelerometro (filtro de la fuga)
     "imu_deriva_yaw_dps": 0.0083,        # 0.5 grados/min [DATASHEET fig. 6-14]
     "can_latencia_s": 0.005,             # la respuesta del RobStride se lee en el ciclo siguiente
     "can_perdida": 0.0,                  # probabilidad de perder un mensaje (retransmision apagada)
@@ -223,13 +248,23 @@ CONFIG = {
     # tal cual). "firmware_propuesta" = copia con los cambios propuestos (ganancias + velocidad/posicion).
     "firmware_dir": None,
     # Como se armo el robot (main.c guarda como "derecho" la pose en que lo sostienen quieto):
-    #   "equilibrio" = lo sostuvieron en su punto de equilibrio
-    #   "nivel"      = lo sostuvieron con el chasis nivelado (el CoM no esta sobre el eje: NO es el equilibrio)
-    "armado": "equilibrio",
-    # main.c (7 dic): "s=" por USB, en grados desde el nivel armado. main.c arranca con -5.5 deg
-    # (setpoint_rad = -0.096). Con armado "equilibrio" dejar 0; para reproducir el procedimiento
-    # real (armado "nivel" + setpoint) usar --set armado="'nivel'" --set setpoint_deg=-5.5
-    "setpoint_deg": 0.0,
+    #   "nivel"      = lo sostienen con el chasis nivelado, como hace el equipo (desde el MDR).
+    #                  El CoM no queda sobre el eje: el setpoint (s=) dice cuanto inclinarse.
+    #   "equilibrio" = lo sostienen justo en su punto de equilibrio (ideal: error de setpoint 0).
+    #                  Era lo que hacia la simulacion antes: por eso nunca se iba rodando.
+    "armado": "nivel",
+    # Cuanto NO estaba nivelado cuando lo armaron (grados, + = hacia la cara). Con el firmware
+    # del MDR (sin velocidad/posicion) cualquier error de 0.1 deg ya lo hace irse rodando.
+    "error_armado_deg": 0.0,
+    # Setpoint ("s=" por USB), en grados desde el nivel armado.
+    #   None = el valor inicial de main.c (MDR: setpoint_rad = -0.08 rad = -4.58 deg), con signo_real.
+    #   Un numero = ese valor en grados, en el marco de la simulacion (+ = hacia la cara).
+    "setpoint_deg": None,
+    # Signo del firmware real respecto de la simulacion. En la simulacion + es hacia la cara y el
+    # equilibrio queda ~5 deg hacia la cara. SUPUESTO: en el robot real s = -4.58 deg tambien es
+    # hacia la cara (el firmware real tiene el signo al reves) -> -1. Si el robot real se inclina
+    # hacia ATRAS cuando balancea, poner +1. VERIFICAR mirando el robot.
+    "signo_real": -1.0,
     # main.c (7 dic): "p= i= d=" por USB. balance.h arranca con BAL_KP=KI=KD=0 y el equipo las
     # manda en vivo. None = usar las de balance.h. Ej: [150, 400, 8]
     "pid_usb": None,
@@ -313,7 +348,9 @@ def cpr_rueda(cfg):
 
 
 def masa_motor_rueda(cfg):
-    return cfg["rs05_masa"] if es_rs05(cfg) else cfg["masa_motor_rueda"]
+    """Motor de rueda + su soporte (si es una pieza aparte)."""
+    m = cfg["rs05_masa"] if es_rs05(cfg) else cfg["masa_motor_rueda"]
+    return m + cfg.get("masa_caja_motor_rueda", 0.0)
 
 
 # Masas que NO vienen de la tabla del equipo (para avisar en pantalla)
@@ -346,3 +383,55 @@ def total_mass(cfg):
                  + c["masa_motor_cadera"] + c["masa_panel_lateral"] + masa_motor_rueda(c) + c["masa_rueda"])
             + masa_bateria_robot(c) + c["masa_placa_frontal"] + c["masa_placa_trasera"] + c["masa_placa_base"]
             + c["masa_tornilleria"] + c["masa_electronica"])
+
+
+# ---------------------------------------------------------------- perfiles
+# Tres simulaciones separadas (--perfil en sim.py, evaluar.py, prueba_ruedas.py y entrenar.py):
+#   real      = el robot que tienen hoy, tal cual: prototipo 1, firmware del repo
+#               (firmware/wheel_hip_imu_fused, valores del MDR), armado nivelado + s= de main.c.
+#               Aqui no va nada inventado: solo cambia con datos medidos del robot real.
+#   propuesta = el mismo robot con firmware_propuesta/ (sus ganancias del MDR + velocidad y
+#               posicion). NO esta en el robot real: es lo que proponemos probar.
+#   v2        = CAD/prototype2: chasis 1.5 (paredes y placa base a la mitad del espesor),
+#               piernas con placas de aluminio, ruedas con RobStride 05 y firmware_v2_propuesta/.
+#               Las masas son estimadas (los .SLDPRT no se pueden leer aqui): ver abajo.
+PERFILES = {
+    "real": dict(),
+    "propuesta": dict(firmware_dir="firmware_propuesta"),
+    "v2": dict(
+        prototipo=2,
+        firmware_dir="firmware_v2_propuesta",
+        # El prototipo 2 no existe: se supone que s= se ajusta a su punto de equilibrio (como hicieron
+        # con el prototipo 1). Los escenarios armado_cara / armado_atras prueban 1 grado de error.
+        armado="equilibrio",
+        # el lazo de velocidad del RS05 (kd 0.5 N*m por rad/s) es mas rapido que 1 ms con la inercia
+        # de la rueda: con paso de 1 ms la simulacion se vuelve inestable (no el robot). 0.25 ms = 4 kHz.
+        paso_tiempo=0.00025,
+        rueda_tipo="rs05",
+        # [ESTIMADO] chasis 1.5: mitad del espesor de paredes y placa base (CAD/README.md) -> mitad
+        # de la masa del prototipo 1 (no se descuentan las ranuras nuevas)
+        masa_placa_base=0.232, masa_panel_lateral=0.091, masa_placa_frontal=0.088, masa_placa_trasera=0.080,
+        # [ESTIMADO] piernas: placa de aluminio 6061 de 1/8" con el contorno de cada pieza
+        # (area del STL del prototipo 1) + relleno impreso de la mitad del espesor
+        masa_femur_motor=0.120, masa_femur_libre=0.116, masa_tibia=0.130,
+        # [ESTIMADO] cajas impresas del RS05 (RS05_case_inside + RS05_case_outside_v2), por rueda
+        masa_caja_motor_rueda=0.060,
+        # [ESTIMADO] rodamientos de agujas, rodamientos y tornillos de hombro nuevos
+        masa_tornilleria=0.200,
+    ),
+}
+PERFILES_DESC = {
+    "real": "prototipo 1 + firmware del repo (MDR), tal cual",
+    "propuesta": "prototipo 1 + firmware_propuesta (MDR + velocidad/posicion)",
+    "v2": "prototipo 2 (CAD/prototype2) + ruedas RS05 + firmware_v2_propuesta",
+}
+
+
+def aplicar_perfil(cfg, nombre):
+    """Copia de cfg con los valores del perfil (real, propuesta o v2)."""
+    if nombre not in PERFILES:
+        raise SystemExit(f"Perfil desconocido: {nombre}. Opciones: {', '.join(PERFILES)}")
+    c = dict(cfg)
+    c.update(PERFILES[nombre])
+    c["perfil"] = nombre
+    return c

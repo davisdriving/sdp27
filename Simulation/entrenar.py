@@ -248,13 +248,14 @@ def main():
     ap.add_argument("--continuar", default=None, help="JSON de un entrenamiento anterior")
     ap.add_argument("--rapido", action="store_true", help="prueba corta del proceso")
     ap.add_argument("--ideal", action="store_true", help="sensores perfectos")
+    ap.add_argument("--perfil", default="real", choices=list(config_mod.PERFILES))
     ap.add_argument("--set", action="append", default=[])
     args = ap.parse_args()
     if args.rapido:
         args.generaciones, args.poblacion, args.episodios = 4, 6, 3
         args.duracion, args.validar_cada, args.aleatorios_validacion = 6.0, 2, 1
 
-    cfg = config_mod.apply_overrides(dict(config_mod.CONFIG), args.set)
+    cfg = config_mod.apply_overrides(config_mod.aplicar_perfil(dict(config_mod.CONFIG), args.perfil), args.set)
     if args.ideal:
         cfg["sensores_realistas"] = False
     previo = None

@@ -116,7 +116,8 @@ def draw_paths(scn, robot, path=None, trail=None):
 def _sufijo(robot):
     """Para no pisar archivos: agrega el escenario al nombre (demo_equipo_viento.mp4)."""
     name = getattr(robot, "scenario_name", None)
-    return f"_{name}" if name else ""
+    perfil = robot.cfg_nom.get("perfil", "real")
+    return f"_{perfil}" + (f"_{name}" if name else "")
 
 
 def save_results(robot, tag, path=None):
@@ -397,7 +398,10 @@ def ganancias(robot):
     D = getattr(robot.ctrl, "D", None)
     if D is not None:                                    # firmware en C: los #define compilados
         fdir = robot.cfg_nom.get("firmware_dir") or "repo (GitHub)"
-        keys = ("BAL_KP", "BAL_KI", "BAL_KD", "WHEEL_KP", "WHEEL_KI", "SPEED_ALPHA", "BAL_VEL_K", "BAL_POS_K")
+        if "WHEEL_RS05" in D and D["WHEEL_RS05"].strip() == "1":     # prototipo 2: ruedas RS05
+            keys = ("BAL_KP", "BAL_KI", "BAL_KD", "WHEEL_RS05_KD", "WHEEL_RS05_KP", "SPEED_ALPHA", "BAL_VEL_K", "BAL_POS_K")
+        else:
+            keys = ("BAL_KP", "BAL_KI", "BAL_KD", "WHEEL_KP", "WHEEL_KI", "SPEED_ALPHA", "BAL_VEL_K", "BAL_POS_K")
         nombres = [k for k in keys if k in D]
         valores = [D[k].rstrip("fF") for k in nombres]
         usb = robot.cfg_nom.get("pid_usb")
@@ -405,11 +409,18 @@ def ganancias(robot):
             for k, v in zip(("BAL_KP", "BAL_KI", "BAL_KD"), usb):
                 if k in nombres:
                     valores[nombres.index(k)] = f"{v} (USB)"
-        sp = robot.cfg_nom.get("setpoint_deg", 0.0)
-        if sp:
-            nombres.append("setpoint")
-            valores.append(f"{sp} deg (USB s=)")
-        return f"balance.h: {fdir}", nombres, valores
+        ctrl = robot.ctrl
+        sp = getattr(ctrl, "setpoint_deg", 0.0)
+        real = getattr(ctrl, "setpoint_real_deg", None)
+        nombres.append("setpoint")
+        if real is not None:          # leido de main.c (s= del robot real), en el marco de la sim
+            valores.append(f"{sp:+.2f} deg (main.c s={real:+.2f})")
+        else:
+            valores.append(f"{sp:+.2f} deg ({getattr(ctrl, 'setpoint_origen', 'config')})")
+        nombres.append("armado")
+        ea = robot.cfg_nom.get("error_armado_deg", 0.0)
+        valores.append(robot.cfg_nom.get("armado", "nivel") + (f" {ea:+.2f} deg" if ea else ""))
+        return f"{robot.cfg_nom.get('perfil', 'real')} | balance.h: {fdir}", nombres, valores
     c = robot.cfg_nom
     pares = (("BAL_KP", "team_bal_kp"), ("BAL_KI", "team_bal_ki"), ("BAL_KD", "team_bal_kd"),
              ("WHEEL_KP", "team_wheel_kp"), ("WHEEL_KI", "team_wheel_ki"),
@@ -429,9 +440,12 @@ def main():
     ap.add_argument("--escenario", default=None)
     ap.add_argument("--ganancias", default=None, help="JSON de entrenar.py con ganancias entrenadas")
     ap.add_argument("--ideal", action="store_true", help="sensores perfectos")
+    ap.add_argument("--perfil", default="real", choices=list(config_mod.PERFILES),
+                    help="real (el robot de hoy), propuesta o v2 (prototipo 2)")
     ap.add_argument("--set", action="append", default=[])
     args = ap.parse_args()
-    cfg = config_mod.apply_overrides(dict(config_mod.CONFIG), args.set)
+    cfg = config_mod.apply_overrides(config_mod.aplicar_perfil(dict(config_mod.CONFIG), args.perfil), args.set)
+    print(f"Perfil: {args.perfil} = {config_mod.PERFILES_DESC[args.perfil]}")
     if args.ideal:
         cfg["sensores_realistas"] = False
     if args.ganancias:

@@ -176,7 +176,15 @@ class WheelDrive:
 
     Entrada: voltaje promedio pedido (V = duty x riel, con signo).
     - El L298N pierde drop0 + drop1*|I| voltios.
-    - El motor: I = (V - ke*w_motor) / R ; torque = eta * ke * I.
+    - pwm_modo "en_coast" (como su placa: motor.c pone el PWM en el pin EN y la direccion en
+      IN1/IN2): en el tiempo apagado del PWM el puente se suelta y la corriente se descarga
+      por los diodos (decaimiento rapido). Consecuencia: con el duty del mismo signo el motor
+      NO frena; solo frena cuando el duty cambia de signo. Se calcula la corriente promedio
+      de cada periodo de PWM (5 kHz) con la inductancia del motor, en modo continuo o
+      discontinuo.
+    - pwm_modo "promedio" (modelo anterior): I = (duty*V - ke*w_motor) / R, frena con
+      cualquier duty.
+    - torque = eta * ke * I.
     - Juego de la caja (backlash): cuando el torque cambia de signo, el motor recorre el
       juego antes de volver a empujar la rueda (la rueda no recibe torque mientras tanto).
     - La friccion seca de la caja la pone MuJoCo (frictionloss de la articulacion).
@@ -189,7 +197,12 @@ class WheelDrive:
         self.ke = p["ke"]                             # V/(rad/s) en el eje de la rueda (= N*m/A)
         self.eta = p["eta"]
         self.v_rail = cfg["riel_ruedas_V"]
-        self.duty_max = cfg["team_duty_max"] / 1000.0
+        # Tope de duty: con el firmware en C el tope lo pone balance.c (WHEEL_DUTY_MAX, hoy 950)
+        # y Motor_SetSpeed deja llegar a 1000; antes se recortaba aqui a 900 (team_duty_max).
+        if cfg.get("controlador") == "firmware_c":
+            self.duty_max = 1.0
+        else:
+            self.duty_max = cfg["team_duty_max"] / 1000.0
         self.v_max = self.v_rail * self.duty_max
         self.drop0 = cfg["l298n_caida_base"]
         self.drop1 = cfg["l298n_caida_por_A"]
@@ -197,9 +210,15 @@ class WheelDrive:
         self.b2 = 0.5 * np.radians(cfg["rueda_juego_grados"])
         self.Jm = max(cfg["rueda_inercia_reflejada"], 1e-5)
         self.t_fric = p["fric"]
+        self.pwm_modo = str(cfg.get("pwm_modo", "promedio")).lower()
+        self.L = max(cfg.get("rueda_inductancia_H", 0.003), 1e-6)
+        self.T_pwm = 1.0 / cfg.get("pwm_frecuencia_Hz", 5000)
+        self.v_diodos = cfg.get("l298n_caida_diodos", 1.6)
+        self.i_supply = 0.0
         self.reset()
 
     def reset(self):
+        self.i_supply = 0.0
         self.applied = 0.0
         self.gap = 0.0          # posicion del motor respecto de la rueda dentro del juego (rad)
         self.vgap = 0.0
@@ -235,13 +254,17 @@ class WheelDrive:
             applied = np.sign(v_cmd) * self.duty * v_rail
         self.applied = applied
         w_m = omega_wheel + self.vgap
-        drive = applied - self.ke * w_m
-        if self.duty <= 0.0 or abs(drive) <= self.drop0:
-            self.i = 0.0                       # puente apagado o por debajo de la caida de los transistores
+        if self.pwm_modo == "en_coast":
+            self.i, self.i_supply = self._en_coast(np.sign(v_cmd), self.duty, v_rail, self.ke * w_m)
         else:
-            self.i = (drive - np.sign(drive) * self.drop0) / (self.R + self.drop1)
-            if self.i_max > 0:                 # opcional: el L298N real no limita corriente
-                self.i = float(np.clip(self.i, -self.i_max, self.i_max))
+            drive = applied - self.ke * w_m
+            if self.duty <= 0.0 or abs(drive) <= self.drop0:
+                self.i = 0.0                   # puente apagado o por debajo de la caida de los transistores
+            else:
+                self.i = (drive - np.sign(drive) * self.drop0) / (self.R + self.drop1)
+            self.i_supply = max(0.0, self.duty * self.i * np.sign(self.applied))
+        if self.i_max > 0:                     # opcional: el L298N real no limita corriente
+            self.i = float(np.clip(self.i, -self.i_max, self.i_max))
         tau = self.eta * self.ke * self.i
         self.tau_out = self._backlash(tau, dt)
         return self.tau_out
@@ -262,9 +285,42 @@ class WheelDrive:
             self.gap, self.vgap = -b2, 0.0
         return 0.0
 
+    def _en_coast(self, sgn, d, vs, emf):
+        """PWM en el pin EN del L298N (decaimiento rapido por los diodos en el tiempo apagado).
+        Corriente promedio de un periodo de PWM en regimen periodico. Devuelve
+        (corriente del motor con signo, corriente promedio que sale del riel)."""
+        if d <= 0.0 or sgn == 0.0 or vs <= 0.5:
+            return 0.0, 0.0
+        T, L = self.T_pwm, self.L
+        R_on, R_off = self.R + self.drop1, self.R
+        e = sgn * emf                                   # fuerza contraelectromotriz en el sentido pedido
+        x_on = (vs - self.drop0 - e) / R_on             # hacia donde va la corriente con el puente prendido
+        x_off = (-(vs + self.v_diodos) - e) / R_off     # ... y con el puente suelto (por los diodos)
+        if x_on <= 0.0:
+            return 0.0, 0.0                             # el motor va mas rapido que lo que empuja el duty: no frena
+        t_on, t_off = d * T, (1.0 - d) * T
+        tau_on, tau_off = L / R_on, L / R_off
+        a, b = np.exp(-t_on / tau_on), np.exp(-t_off / tau_off)
+        x0 = (x_off * (1.0 - b) + b * x_on * (1.0 - a)) / (1.0 - a * b) if a * b < 1.0 else 0.0
+        if x0 > 0.0 and x_off < 0.0:                    # modo continuo: nunca llega a cero
+            x1 = x_on + (x0 - x_on) * a
+            q_on = x_on * t_on + (x0 - x_on) * tau_on * (1.0 - a)
+            q_off = x_off * t_off + (x1 - x_off) * tau_off * (1.0 - b)
+        else:                                           # modo discontinuo: arranca de cero cada periodo
+            x1 = x_on * (1.0 - a)
+            q_on = x_on * (t_on - tau_on * (1.0 - a))
+            if x_off < 0.0:
+                t_z = min(t_off, tau_off * np.log((x1 - x_off) / (-x_off)))
+                q_off = x_off * t_z + (x1 - x_off) * tau_off * (1.0 - np.exp(-t_z / tau_off))
+            else:
+                q_off = x1 * t_off
+        x_avg = (q_on + q_off) / T
+        i_riel = (q_on - q_off) / T                      # en el tiempo apagado la corriente vuelve al riel
+        return float(sgn * x_avg), float(max(0.0, i_riel))
+
     def supply_current(self):
         """Corriente promedio que sale del riel de 24 V (solo cuando el motor consume)."""
-        return max(0.0, self.duty * self.i * np.sign(self.applied))
+        return self.i_supply
 
 
 class WheelRS05:
@@ -304,8 +360,8 @@ class WheelRS05:
 
     def step_cmd(self, mode, tau_des, vel_des, kd, omega, v_bus, powered):
         vel_des = float(np.clip(vel_des, -self.v_mit, self.v_mit))   # el protocolo MIT no codifica mas
-        if mode == "velocity":
-            tau = self.act.torque(0.0, omega, 0.0, 0.0, 0.0, kd * (vel_des - omega), self.peak, v_bus)
+        if mode == "velocity":          # MIT: kd*(v_des - v) + torque de feed-forward (tau_des)
+            tau = self.act.torque(0.0, omega, 0.0, 0.0, 0.0, kd * (vel_des - omega) + tau_des, self.peak, v_bus)
         else:
             tau = self.act.torque(0.0, omega, 0.0, 0.0, 0.0, tau_des, self.peak, v_bus)
         self.tau_out = tau

@@ -9,9 +9,29 @@ Simulación en **MuJoCo** hecha para parecerse lo más posible al robot físico,
 - El controlador ya no ve la verdad, sino lo que miden los **sensores**: el BNO085 con ruido, retardo, desalineación y efecto de la aceleración; los encoders de 2200 cuentas del lado del motor (antes del juego); y el CAN de los RobStride con retardo y pérdidas.
 - El **entorno** incluye aire, viento con ráfagas, 6 superficies, pendientes, cables, umbrales de puerta y empujones.
 - Dos programas nuevos: **`evaluar.py`**, que arma una tabla con 16 condiciones adversas, y **`entrenar.py`**, que ajusta los números de `balance.h` para que el robot aguante esas condiciones.
-- **El robot se controla solo con su firmware** (`balance.c` traducido a Python en `controllers.py`). No hay ningún controlador agregado.
+- **El robot se controla solo con su firmware**: la simulación compila y corre su `balance.c` (`firmware_sil.py`).
 
 ---
+
+## 0. Tres simulaciones (`--perfil`)
+
+| Perfil | Qué es | Firmware | Se usa para |
+|---|---|---|---|
+| `real` (por defecto) | El robot que tienen hoy (prototipo 1), **tal cual** | `firmware/wheel_hip_imu_fused` del repo (valores del MDR), armado nivelado + `s=` de `main.c` | Ver lo mismo que en el robot. Solo cambia con datos medidos |
+| `propuesta` | El mismo robot con nuestro cambio | `firmware_propuesta/`: el del MDR + velocidad/posición (`BAL_VEL_K`, `BAL_POS_K`). **No está en el robot real** | Decidir si vale la pena probarlo en el robot |
+| `v2` | El prototipo 2 de `CAD/prototype2` | `firmware_v2_propuesta/`: ruedas RobStride 05 por CAN + velocidad/posición | Ver cómo se debería comportar el robot nuevo |
+
+```bash
+mjpython sim.py --perfil real
+mjpython sim.py --perfil propuesta
+mjpython sim.py --perfil v2
+python evaluar.py --perfil real          # guarda resultados/evaluacion_real.md (y _propuesta, _v2)
+```
+
+Si una propuesta funciona en la simulación, se prueba en el robot y, si funciona ahí, pasa a ser el perfil `real` con los valores medidos.
+
+**`v2` usa masas estimadas** (los `.SLDPRT` no se pueden leer fuera de SolidWorks): placas del chasis 1.5 a la mitad del prototipo 1, piernas con placa de aluminio de 1/8" + relleno impreso, RS05 de 191 g + 60 g de caja, mismas medidas de pierna. Con las masas de SolidWorks (Evaluar → Propiedades físicas de cada pieza, con material asignado) se reemplazan en `config.py` → `PERFILES["v2"]`.
+
 
 ## 1. Instalar (Mac, una sola vez)
 
@@ -81,7 +101,7 @@ Las gráficas (`resultados/graficas_*.png`) muestran la inclinación (la verdade
 | `empujones` | Empujones de 10 N |
 
 ```bash
-python evaluar.py                      # su balance.c tal cual, en los 16 escenarios
+python evaluar.py                      # su balance.c tal cual, en los 18 escenarios
 python evaluar.py --ganancias resultados/ganancias_equipo.json
 python evaluar.py --set fusible_A=0    # sin fusible, para ver si el límite es el fusible
 ```
@@ -112,9 +132,11 @@ Ctrl+C corta el entrenamiento y guarda lo mejor que haya encontrado. Para seguir
 
 ## 6. El controlador: su `balance.c`
 
-`controllers.py` es la traducción de `firmware/wheel_hip_imu_fused/Core/Src/balance.c` y `balance.h` (commit ced57b6): inclinación → PID (`BAL_KP/KI/KD`, límite `BAL_V_MAX`) → velocidad de rueda → PI (`WHEEL_KP/KI`, límite `WHEEL_DUTY_MAX`, mismo antiwindup) → duty al L298N. Encoder de 2200 cuentas, filtro `SPEED_ALPHA`, rampa `WHEEL_RAMP_S` y corte a `BAL_FALL_RAD` (37°). Las caderas quedan quietas con el PD del RobStride (80 / 1, límite de 12 N·m); el recorte de cadera de `balance.c` vale 0 en `balance.h`, así que no hace nada.
+Con `controlador = "firmware_c"` (por defecto) la simulación **compila y corre su `balance.c` real** (`firmware_sil.py`): inclinación → PID (`BAL_KP/KI/KD`, límite `BAL_V_MAX`) → velocidad de rueda → PI (`WHEEL_KP/KI`, límite `WHEEL_DUTY_MAX`) → duty al L298N. Lo que hace `main.c` alrededor está copiado en Python: encoder de 2200 cuentas (solo la rueda A, la B está rota), corte a `BAL_FALL_RAD` (37°) con freno, caderas con el PD del RobStride (80 / 1, límite de 12 N·m).
 
-Lo que **no** se tradujo, porque pasa en `main.c` antes del balance: el armado (la simulación arranca ya armada y toma la inclinación inicial como cero, que es lo que hace el armado), el pulso de prueba de dirección de ruedas, la espera de 5 s antes de soltar las ruedas y el timeout del IMU.
+**Armado y setpoint, como en el robot real (desde el MDR):** el robot se arma sostenido **nivelado** y balancea en `s=` grados desde ese nivel. La simulación lee el `setpoint_rad` de `main.c` (MDR: −0.08 rad = −4.58°). En la simulación + es hacia la cara; se supone que en el robot real −4.58° también es hacia la cara (`signo_real = -1` en `config.py`; si el robot real se inclina hacia atrás al balancear, poner +1). `error_armado_deg` simula que no estaba bien nivelado. `armado = "equilibrio"` vuelve al caso ideal (armado justo en el equilibrio, setpoint 0), que es lo que hacía la simulación antes.
+
+Lo que **no** se simula de `main.c`: el pulso de prueba de dirección de ruedas, la espera de 5 s antes de soltar las ruedas y el timeout del IMU.
 
 ## 6b. Ruedas actuales o RobStride 05
 
@@ -131,7 +153,7 @@ Lo que **no** se tradujo, porque pasa en `main.c` antes del balance: el armado (
 
 Su firmware todavía no maneja ruedas RS05. Para simularlas, la velocidad que da el PID de `balance.c` se manda al RS05 como velocidad en modo MIT, con la ganancia `rs05_rueda_kd` (valor supuesto). `entrenar.py` reemplaza el PI de rueda por esa ganancia.
 
-Para comparar los dos con los mismos 16 escenarios:
+Para comparar los dos con los mismos 18 escenarios:
 
 ```bash
 python evaluar.py                          # ruedas actuales
@@ -145,11 +167,27 @@ El CAD sigue teniendo el soporte del motor actual: con RS05 solo cambian la masa
 Estos números salen de los modelos de hardware y de un modelo plano del robot. **Confírmenlos en MuJoCo** con `python sim.py --check`, `python evaluar.py` y las gráficas.
 
 1. **El fusible de 2 A es el límite más duro del robot.** Quieto, las dos caderas sostienen ~7 N·m cada una y gastan ~25–30 W solo en calor. Con la electrónica (9 W según el PDR), eso es ~1.7 A de la batería, y el fusible se estabiliza en ~37 % de su calentamiento. Agachado (0.12 m) son ~2.9 A: según el modelo, el fusible se quema en ~7 s (en ~3 s con la batería baja). Estos números dependen del torque de cadera, que todavía no coincide con sus mediciones.
-2. **`BAL_KI` de `balance.c` es ~30 veces más chico de lo necesario.** Como el lazo externo entrega *velocidad* de rueda, el término que endereza al robot es el integral, y tiene que cumplir **BAL_KI > g / r ≈ 245**. Hoy vale 8. Aunque se arregle eso, sin realimentación de posición y velocidad el robot **deriva**. `entrenar.py` puede buscar mejores números, pero no cambia esa estructura.
+2. **`BAL_KI` mínimo y deriva.** Como el lazo externo entrega *velocidad* de rueda, el término que endereza al robot es el integral: tiene que cumplir **BAL_KI > m·g·l / (I_ruedas + M·r² + m·l·r) ≈ 189** con este modelo (antes decía g / r ≈ 245: eso ignora la inercia de las ruedas y de los motores, y estaba mal). El 200 del MDR está justo arriba. Pero sin realimentación de velocidad y posición, cualquier diferencia entre `s=` y el equilibrio real se convierte en aceleración: el robot **se va rodando hacia adelante o hacia atrás** y se cae (0.1° de error → ~10 s; 1° → ~2 s). Es lo que le pasa al robot real. `firmware_propuesta/` agrega `BAL_VEL_K` y `BAL_POS_K` con las ganancias del MDR.
 3. **Las ruedas están sobre-exigidas.** Un motor de 12 V alimentado con 21.4 V (duty 900 desde 24 V) puede pedir hasta ~4.4 A con la rueda frenada, más que los 2 A continuos y los 3 A pico del L298N (hoja de datos). `evaluar.py` marca cuando pasa.
 4. **Caderas.** Para sostener el robot a 0.265 m hacen falta ~7 N·m por cadera (~8.8 N·m agachado), no los 16 N·m del cálculo de la presentación. Pero eso es **más que los 6 N·m nominales continuos del RS01**, así que los motores se calentarán si el robot pasa mucho tiempo parado. Además, con el Kd = 1 del firmware las piernas rebotan a ~3 Hz casi sin amortiguar. Un Kd más alto (`cadera_kd`, `HIP_KD_NM_S_PER_RAD`) lo amortigua; `entrenar.py` lo ajusta.
 5. **Centro de masa.** Con la tabla de masas y la batería atrás, el CoM queda **~2.9 cm detrás del eje de las ruedas** (hacia las piernas) con el chasis nivelado. El equilibrio está con el chasis ~7° inclinado hacia la cara (depende mucho de dónde esté la batería). Si el firmware toma como cero del IMU el chasis nivelado, arranca con ese error. `balance.c` toma como cero la pose en la que se arma, así que hay que **armarlo sosteniéndolo en su punto de equilibrio**.
 6. **Autonomía:** quieto consume ~60 W, así que los 180 Wh de la batería alcanzan para unas 2.5–3 h.
+
+## 7b. Simulación vs robot real: qué estaba mal y qué falta
+
+| Diferencia | Antes | Ahora | Estado |
+|---|---|---|---|
+| Armado | justo en el equilibrio, `s=0`: nunca había error de setpoint, así que nunca se iba rodando | nivelado + `s=` de `main.c`, como lo hacen ustedes | corregido: con el firmware del MDR se va rodando y se cae, igual que el real sin ayuda |
+| PWM de las ruedas | voltaje promedio (frena con cualquier duty) | PWM en el pin EN del L298N, como `motor.c`: con duty del mismo signo no frena | corregido; la inductancia del motor es estimada (3 mH) |
+| Fuga de aceleración del IMU | instantánea | filtrada (el acelerómetro corrige el ángulo despacio) | corregido; creaba una oscilación falsa con ruedas fuertes |
+| Ruido del ángulo del IMU | 0.1° blanco por muestra | 0.01° | estimado: verificar con un log quieto |
+| Duty máximo / corriente del L298N | 90 % / recortada a 2 A | 95 % (del firmware) / sin recorte | corregido |
+| Masas de piezas impresas | — | son volumen del CAD × 1.00 g/cm³ (SolidWorks sin material), no pesadas | **falta**: pesar el robot (`masa_total_medida`) |
+| Torque de cadera | la simulación pide ~4–5.5 N·m por cadera | sus logs del 13 nov (`python_CAN`) dan 2–3.7 N·m | **falta**: cuadra si las piezas impresas pesan menos; confirmar pesando |
+| Hacia dónde se inclina | — | supuesto: hacia la cara (`signo_real = -1`) | **falta**: mirarlo en el robot |
+| Arranque | — | no se simulan los 5 s de espera ni el pulso de prueba de ruedas | diferencia conocida, no afecta el balance después |
+
+Para comparar con el robot real hacen falta tres logs: uno USB de una corrida (líneas `RUN …`, que traen el ángulo, el duty y el error de cadera: 1° de `hiperr` ≈ 1.4 N·m), el de `WHEEL_TUNE` (`prueba_ruedas.py --real`, calibra la inductancia: ~320 por mil a 3 rad/s = poca, ~600 = 3 mH o más) y el peso.
 
 ## 8. Qué tan real es el modelo (y de dónde sale cada número)
 
@@ -200,7 +238,7 @@ sim.py            visor, demostración, grabación y gráficas
 robot.py          el robot simulado: MuJoCo + hardware + sensores + entorno + controlador
 hardware.py       batería, BMS, fusible, RobStride 01, motor de rueda + L298N (con juego)
 sensors.py        BNO085, encoders y CAN: lo que el STM32 realmente ve
-environment.py    superficies, aire/viento, pendientes, obstáculos, empujones y los 16 escenarios
+environment.py    superficies, aire/viento, pendientes, obstáculos, empujones y los 18 escenarios
 controllers.py    su balance.c traducido (el único controlador)
 evaluar.py        tabla con todos los escenarios
 entrenar.py       entrenamiento de ganancias (CMA-ES + escenarios aleatorios)

@@ -209,6 +209,8 @@ class Robot:
         self.start_balanced()
         self.d.time = 0.0
         self.ctrl.reset()
+        if hasattr(self.ctrl, "error_armado_extra"):   # firmware_sil: error al armarlo (escenario)
+            self.ctrl.error_armado_extra = float(sc.get("error_armado_deg", 0.0))
         self.cmd = C.Command(cp["altura_inicial"])
         self.out = C.Output()
         q0 = self.leg.hip_q_for_height(cp["altura_inicial"])

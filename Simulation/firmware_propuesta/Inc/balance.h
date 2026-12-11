@@ -58,9 +58,10 @@
  * p=, i=, d= over USB change them live (see main.c, service_serial).
  * KP/KD are high so a few degrees, or a quick pitch rate, commands a
  * large wheel speed before the body has fallen far. */
-#define BAL_KP          100.0f   /* PROPUESTA (repo: 0, se mandan por USB: p=100) */
-#define BAL_KI          400.0f   /* PROPUESTA: debe ser > g / r = 9.81 / 0.04 = 245 (i=400) */
-#define BAL_KD          2.0f     /* PROPUESTA (d=2): con WHEEL_KP 680, mas KD hace vibrar la rueda */
+#define BAL_KP          120.0f   /* MDR value, unchanged */
+#define BAL_KI          200.0f   /* MDR value. Must stay above m*g*l / (I_wheels + M*r^2 + m*l*r),
+                                  * about 189 for this robot in the simulation model. */
+#define BAL_KD          0.4f     /* MDR value, unchanged */
 #define BAL_V_MAX       20.0f
 
 /* Wheel speed error (rad/s) to PWM per-mille. */
@@ -70,12 +71,17 @@
 #define SPEED_ALPHA     0.25f
 #define WHEEL_RAMP_S    0.15f
 
-/* PROPUESTA: velocidad y posicion del robot sobre el piso corrigen el "derecho".
- * Sin esto, si el robot se arma aunque sea 0.25 deg fuera de su equilibrio,
- * acelera sin parar y se cae. La posicion sale de integrar la velocidad de la rueda. */
+/* Velocity and position feedback (added after MDR). The tilt PID alone does
+ * not know how fast the robot rolls or how far it went, so any difference
+ * between s= and the real balance point makes it speed up forward or backward
+ * until it falls. These terms shift the upright target with the ground speed
+ * and with the distance rolled since the wheels were released, so the robot
+ * stops and comes back. Keep BAL_KP * BAL_VEL_K * WHEEL_RADIUS_M below about 1
+ * (here 0.72): above that the speed term fights the wheel PI and the wheels
+ * chatter. Set both to 0 to get the MDR behaviour back. */
 #define WHEEL_RADIUS_M  0.04f
-#define BAL_VEL_K       0.30f    /* rad de inclinacion por m/s */
-#define BAL_POS_K       0.08f    /* rad de inclinacion por m   */
+#define BAL_VEL_K       0.15f    /* rad of tilt per m/s */
+#define BAL_POS_K       0.08f    /* rad of tilt per m   */
 
 /* Wheel speed PI tuning. WHEEL_TUNE 1 replaces the balance PID output with
  * a stepped speed command: 0, +STEP, 0, -STEP, each held HOLD_S. Hold the
