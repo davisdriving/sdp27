@@ -405,10 +405,17 @@ def ganancias(robot):
             for k, v in zip(("BAL_KP", "BAL_KI", "BAL_KD"), usb):
                 if k in nombres:
                     valores[nombres.index(k)] = f"{v} (USB)"
-        sp = robot.cfg_nom.get("setpoint_deg", 0.0)
-        if sp:
-            nombres.append("setpoint")
-            valores.append(f"{sp} deg (USB s=)")
+        ctrl = robot.ctrl
+        sp = getattr(ctrl, "setpoint_deg", 0.0)
+        real = getattr(ctrl, "setpoint_real_deg", None)
+        nombres.append("setpoint")
+        if real is not None:          # leido de main.c (s= del robot real), en el marco de la sim
+            valores.append(f"{sp:+.2f} deg (main.c s={real:+.2f})")
+        else:
+            valores.append(f"{sp:+.2f} deg ({getattr(ctrl, 'setpoint_origen', 'config')})")
+        nombres.append("armado")
+        ea = robot.cfg_nom.get("error_armado_deg", 0.0)
+        valores.append(robot.cfg_nom.get("armado", "nivel") + (f" {ea:+.2f} deg" if ea else ""))
         return f"balance.h: {fdir}", nombres, valores
     c = robot.cfg_nom
     pares = (("BAL_KP", "team_bal_kp"), ("BAL_KI", "team_bal_ki"), ("BAL_KD", "team_bal_kd"),

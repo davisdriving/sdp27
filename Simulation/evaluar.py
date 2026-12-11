@@ -1,7 +1,7 @@
 """
 evaluar.py - Prueba su firmware (balance.c) en todas las condiciones adversas y arma una tabla.
 
-  python evaluar.py                                    # balance.c tal cual, en los 16 escenarios
+  python evaluar.py                                    # balance.c tal cual, en los 18 escenarios
   python evaluar.py --ganancias resultados/ganancias_equipo.json    # con numeros entrenados
   python evaluar.py --escenarios viento,alfombra,bateria_baja --repeticiones 3
   python evaluar.py --set fusible_A=0                  # sin fusible, para ver si es el limite

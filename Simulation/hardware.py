@@ -189,7 +189,12 @@ class WheelDrive:
         self.ke = p["ke"]                             # V/(rad/s) en el eje de la rueda (= N*m/A)
         self.eta = p["eta"]
         self.v_rail = cfg["riel_ruedas_V"]
-        self.duty_max = cfg["team_duty_max"] / 1000.0
+        # Tope de duty: con el firmware en C el tope lo pone balance.c (WHEEL_DUTY_MAX, hoy 950)
+        # y Motor_SetSpeed deja llegar a 1000; antes se recortaba aqui a 900 (team_duty_max).
+        if cfg.get("controlador") == "firmware_c":
+            self.duty_max = 1.0
+        else:
+            self.duty_max = cfg["team_duty_max"] / 1000.0
         self.v_max = self.v_rail * self.duty_max
         self.drop0 = cfg["l298n_caida_base"]
         self.drop1 = cfg["l298n_caida_por_A"]

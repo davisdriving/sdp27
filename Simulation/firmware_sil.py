@@ -12,10 +12,19 @@ MainC (mismos nombres que en main.c):
   read_wheels()    cuentas del encoder / dt, en el marco del pin (rueda B espejada)
   run_once()       corte por caida (BAL_FALL_RAD) -> Balance_Step -> Motor_SetSpeed
 
+Armado y setpoint (como en el robot real, desde el MDR):
+  - el robot real se arma sostenido NIVELADO (upright_zero = lo que lee el IMU asi) y despues
+    balancea en  tilt - upright_zero = setpoint_rad  (main.c arranca con -0.08 rad = -4.58 deg).
+    Aqui: armado "nivel" (upright_zero = 0 + error_armado_deg) y el setpoint se lee de main.c.
+  - signo_real: en la simulacion + es hacia la cara. Supuesto: en el robot real el firmware
+    tiene el signo al reves (s = -4.58 deg = inclinado hacia la cara, que es hacia donde la
+    simulacion dice que esta el equilibrio). Si en el robot real se inclina hacia ATRAS al
+    balancear, poner signo_real = +1 en config.py.
+
 Diferencias con el robot (todas antes de que corra el balance):
   - no se simulan los 5 s de WHEEL_START_DELAY_MS ni el pulso de prueba de las ruedas:
     la simulacion empieza con las ruedas ya liberadas (Balance_ReleaseWheels);
-  - el armado no espera 700 ms quieto: toma la inclinacion del primer ciclo;
+  - el armado no espera 700 ms quieto;
   - las caderas: la simulacion no sabe cual es el angulo de "reposo" del robot real, asi
     que se le pasa a Balance_Reset un rest_rad tal que hip_base = la postura inicial de
     la simulacion (Balance_Reset le resta/suma HIP_STANCE_DEG).
@@ -126,6 +135,20 @@ def num(d, k):
     return float(d[k].rstrip("fFuU"))
 
 
+def setpoint_main_c(firmware_dir=None):
+    """Valor inicial de setpoint_rad en main.c (lo que usa el robot real si no se manda s=).
+    firmware_propuesta no tiene main.c: se usa el del repo."""
+    for fdir in (firmware_dir, FIRMWARE_DIR):
+        if not fdir:
+            continue
+        path = os.path.join(fdir, "Src", "main.c")
+        if os.path.exists(path):
+            m = re.search(r"static\s+float\s+setpoint_rad\s*=\s*([-+0-9.eE]+)f?\s*;", open(path).read())
+            if m:
+                return float(m.group(1)), path
+    return 0.0, None
+
+
 # ======================================================================
 class MainC:
     """Lo que hace main.c alrededor de balance.c, cada 5 ms (BAL_PERIOD_US)."""
@@ -143,6 +166,20 @@ class MainC:
         self.hip_kp = num(self.D, "HIP_KP_NM_PER_RAD")       # command_hips(): ganancias MIT
         self.hip_kd = num(self.D, "HIP_KD_NM_S_PER_RAD")
         self.hip_tmax = num(self.D, "HIP_TORQUE_LIMIT_NM")
+        # setpoint: el de config.py (grados, marco de la simulacion) o el de main.c (s= del robot real)
+        if cfg.get("setpoint_deg") is None and cfg.get("armado", "nivel") == "equilibrio":
+            self.setpoint_real_deg = None        # armado en el equilibrio: el blanco es esa pose
+            self.setpoint_deg = 0.0
+            self.setpoint_origen = "armado equilibrio"
+        elif cfg.get("setpoint_deg") is None:
+            sp_rad, path = setpoint_main_c(fdir)
+            self.setpoint_real_deg = float(np.degrees(sp_rad))
+            self.setpoint_deg = cfg.get("signo_real", -1.0) * self.setpoint_real_deg
+            self.setpoint_origen = "main.c" if path else "sin main.c"
+        else:
+            self.setpoint_real_deg = None
+            self.setpoint_deg = float(cfg["setpoint_deg"])
+            self.setpoint_origen = "config.py"
         self.reset()
 
     def gains_dict(self):
@@ -158,10 +195,13 @@ class MainC:
     # main.c: armado + Balance_Reset + Balance_ReleaseWheels
     def _arranque(self, st):
         c = self.cfg
-        if c.get("armado", "equilibrio") == "nivel":
-            self.upright_zero = 0.0          # alguien lo sostuvo con el chasis nivelado
+        if c.get("armado", "nivel") == "nivel":
+            # alguien lo sostuvo "nivelado" (a ojo): error_armado_deg = cuanto no estaba nivelado.
+            # Con armado "nivel" una IMU montada torcida (imu_desalineacion_grados) tambien
+            # actua como error de armado.
+            self.upright_zero = np.radians(c.get("error_armado_deg", 0.0))
         else:
-            self.upright_zero = st.pitch     # lo sostuvieron en su punto de equilibrio
+            self.upright_zero = st.pitch     # lo sostuvieron justo en su punto de equilibrio
         self.hip_hold = st.hip_q.copy() if self.hip_hold is None else self.hip_hold
         # marco del RobStride: motor 2 espejado. hip_base = rest -/+ HIP_STANCE_DEG
         fw = np.array([self.hip_hold[0], -self.hip_hold[1]])
@@ -194,7 +234,7 @@ class MainC:
         # BAL_TILT_AXIS / BAL_TILT_SIGN aplicado (+ = hacia la cara).
         # main.c: tilt_err = tilt - upright_zero - setpoint_rad ("s=" por USB).
         nivel = st.pitch - self.upright_zero
-        self.meas.tilt_err_rad = nivel - np.radians(self.cfg.get("setpoint_deg", 0.0))
+        self.meas.tilt_err_rad = nivel - np.radians(self.setpoint_deg)
         self.meas.tilt_rate = st.pitch_rate
 
         # El corte por caida se mide desde el nivel armado, no desde el setpoint (main.c).

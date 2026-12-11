@@ -90,9 +90,10 @@ CONFIG = {
     # [DATASHEET ST L298] caida total tipica = VCEsat(H)+VCEsat(L): 2.55 V a 1 A, 3.7 V a 2 A
     "l298n_caida_base": 1.40,
     "l298n_caida_por_A": 1.15,
-    "l298n_corriente_max": 2.0,          # 0 = el L298N NO limita corriente (no tiene sensado en la
-                                         # placa). Hoja de datos: 2 A DC, 2.5 A repetitivo, 3 A pico:
-                                         # evaluar.py avisa si se pasa.
+    "l298n_corriente_max": 0.0,          # 0 = el L298N NO limita corriente (no tiene sensado en la
+                                         # placa), igual que el real. Hoja de datos: 2 A DC, 2.5 A
+                                         # repetitivo, 3 A pico: evaluar.py avisa si se pasa.
+                                         # (Antes estaba en 2.0: recortaba la corriente, el real no.)
     "pwm_frecuencia_Hz": 5000,           # TIM1: 170 MHz / 34000 [FIRMWARE main.c] (se usa el promedio)
     "encoder_cuentas_vuelta": 11 * 4 * 50,   # 2200 [FIRMWARE]
 
@@ -158,7 +159,12 @@ CONFIG = {
     "imu_latencia_s": 0.0037,            # 3.7 ms a 200 Hz [DATASHEET BNO08X fig. 6-15]
     # [DATASHEET fig. 6-14] error estatico 1.5 deg, dinamico 2.5 deg, gyro 3.1 deg/s:
     # son cotas maximas, no ruido. El ruido de abajo no esta publicado: MEDIR (30 s quieto).
-    "imu_ruido_grados": 0.10,            # ruido del angulo
+    # El angulo del Game Rotation Vector es la integral del giroscopio (corregida lento con el
+    # acelerometro): es suave. Antes habia 0.10 deg de ruido BLANCO en cada muestra: con
+    # BAL_KP 120 x WHEEL_KP 680 eso solo hacia vibrar las ruedas en la simulacion (~140 por mil
+    # de ruido en el duty). 0.01 deg ~ resolucion del cuaternion Q14. VERIFICAR con el log
+    # real: desviacion estandar de "ang=" con el robot quieto en la mano.
+    "imu_ruido_grados": 0.01,            # ruido del angulo (blanco, por muestra)
     "imu_ruido_gyro_dps": 0.30,          # ruido del giroscopio (grados/s)
     "imu_sesgo_gyro_dps": 0.0,           # sesgo del giroscopio
     "imu_desalineacion_grados": 0.0,     # IMU montada torcida (pitch)
@@ -223,13 +229,23 @@ CONFIG = {
     # tal cual). "firmware_propuesta" = copia con los cambios propuestos (ganancias + velocidad/posicion).
     "firmware_dir": None,
     # Como se armo el robot (main.c guarda como "derecho" la pose en que lo sostienen quieto):
-    #   "equilibrio" = lo sostuvieron en su punto de equilibrio
-    #   "nivel"      = lo sostuvieron con el chasis nivelado (el CoM no esta sobre el eje: NO es el equilibrio)
-    "armado": "equilibrio",
-    # main.c (7 dic): "s=" por USB, en grados desde el nivel armado. main.c arranca con -5.5 deg
-    # (setpoint_rad = -0.096). Con armado "equilibrio" dejar 0; para reproducir el procedimiento
-    # real (armado "nivel" + setpoint) usar --set armado="'nivel'" --set setpoint_deg=-5.5
-    "setpoint_deg": 0.0,
+    #   "nivel"      = lo sostienen con el chasis nivelado, como hace el equipo (desde el MDR).
+    #                  El CoM no queda sobre el eje: el setpoint (s=) dice cuanto inclinarse.
+    #   "equilibrio" = lo sostienen justo en su punto de equilibrio (ideal: error de setpoint 0).
+    #                  Era lo que hacia la simulacion antes: por eso nunca se iba rodando.
+    "armado": "nivel",
+    # Cuanto NO estaba nivelado cuando lo armaron (grados, + = hacia la cara). Con el firmware
+    # del MDR (sin velocidad/posicion) cualquier error de 0.1 deg ya lo hace irse rodando.
+    "error_armado_deg": 0.0,
+    # Setpoint ("s=" por USB), en grados desde el nivel armado.
+    #   None = el valor inicial de main.c (MDR: setpoint_rad = -0.08 rad = -4.58 deg), con signo_real.
+    #   Un numero = ese valor en grados, en el marco de la simulacion (+ = hacia la cara).
+    "setpoint_deg": None,
+    # Signo del firmware real respecto de la simulacion. En la simulacion + es hacia la cara y el
+    # equilibrio queda ~5 deg hacia la cara. SUPUESTO: en el robot real s = -4.58 deg tambien es
+    # hacia la cara (el firmware real tiene el signo al reves) -> -1. Si el robot real se inclina
+    # hacia ATRAS cuando balancea, poner +1. VERIFICAR mirando el robot.
+    "signo_real": -1.0,
     # main.c (7 dic): "p= i= d=" por USB. balance.h arranca con BAL_KP=KI=KD=0 y el equipo las
     # manda en vivo. None = usar las de balance.h. Ej: [150, 400, 8]
     "pid_usb": None,
